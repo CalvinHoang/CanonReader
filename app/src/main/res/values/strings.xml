@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Canon</string>
+    <string name="widget_passage_label">Canon · Passage</string>
+    <string name="widget_passage_description">A short opening passage from your published library. Tap to continue reading.</string>
 </resources>

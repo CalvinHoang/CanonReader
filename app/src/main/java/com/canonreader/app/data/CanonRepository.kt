@@ -186,6 +186,22 @@ class CanonRepository @Inject constructor(
         return (0 until visible).random().toLong()
     }
 
+    /** Lightweight (id, authorId) index of all currently published posts. */
+    suspend fun visiblePostAuthors(): List<Pair<Long, String>> {
+        val visible = visibleCount()
+        if (visible <= 0) return emptyList()
+        return read { db ->
+            db.rawQuery(
+                "SELECT id, author_id FROM posts WHERE id < $visible ORDER BY id ASC",
+                null,
+            ).use { c ->
+                val out = ArrayList<Pair<Long, String>>(c.count)
+                while (c.moveToNext()) out += c.getLong(0) to c.getString(1)
+                out
+            }
+        }
+    }
+
     // --- Authors and works -------------------------------------------------------------
 
     suspend fun authors(): List<Author> {

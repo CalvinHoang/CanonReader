@@ -28,11 +28,17 @@ class SavedStore @Inject constructor(
     fun isSaved(postId: Long): Boolean = _entries.value.any { it.postId == postId }
 
     fun toggle(postId: Long) {
+        setSaved(postId, !isSaved(postId))
+    }
+
+    fun setSaved(postId: Long, saved: Boolean) {
         val current = _entries.value
-        val next = if (current.any { it.postId == postId }) {
-            current.filterNot { it.postId == postId }
-        } else {
+        val alreadySaved = current.any { it.postId == postId }
+        if (saved == alreadySaved) return
+        val next = if (saved) {
             listOf(Entry(postId, System.currentTimeMillis())) + current
+        } else {
+            current.filterNot { it.postId == postId }
         }
         write(next)
     }

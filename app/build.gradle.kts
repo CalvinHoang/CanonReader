@@ -97,6 +97,9 @@ dependencies {
     // Daily "new posts" notification
     implementation(libs.androidx.work.runtime)
 
+    // Home-screen widget
+    implementation(libs.androidx.glance.appwidget)
+
     // Post HTML -> native text
     implementation(libs.jsoup)
 

@@ -35,7 +35,8 @@ object MixRotation {
 
     /**
      * The set to show, or with [shuffle] a new one. No author comes up twice in a set, and a book
-     * passed over in the last set sits this one out, as long as there are others to draw.
+     * passed over in the last set sits this one out, as does one in [halfRead], which the front
+     * page keeps lower down, as long as there are others to draw.
      */
     fun next(
         slots: List<MixSlot>,
@@ -44,13 +45,13 @@ object MixRotation {
         random: Random,
         shuffle: Boolean = false,
         isRead: (MixSlot) -> Boolean,
-        isStarted: (MixSlot) -> Boolean,
+        halfRead: Set<String>,
     ): List<MixSlot> {
         val byId = books.associateBy { it.workId }
         // A book that leaves the lottery leaves the set too, and another fills its place.
         val current = slots.filter { it.since == today && (isRead(it) || it.workId in byId) }.take(SLOTS)
         val kept = if (shuffle || current.all(isRead)) emptyList() else current
-        val passedOver = slots.filter { it !in kept && !isRead(it) && !isStarted(it) }.map { it.workId }.toSet()
+        val passedOver = slots.filter { it !in kept && !isRead(it) }.map { it.workId }.toSet() + halfRead
         val authors = kept.mapNotNull { byId[it.workId]?.authorId }.toMutableSet()
         val left = books.filter { book -> kept.none { it.workId == book.workId } }.toMutableList()
         val fresh = mutableListOf<MixSlot>()
@@ -171,7 +172,7 @@ class MixRepository @Inject constructor(
             random = Random.Default,
             shuffle = shuffle,
             isRead = { slot -> parts[slot.workId]?.getOrNull(slot.part) in read },
-            isStarted = { store.place(it.workId, it.part) > 0f },
+            halfRead = books.halfRead().map { it.part.workId }.toSet(),
         )
         if (next != before) {
             prefs.edit { putString(KEY_SLOTS, next.joinToString(",") { "${it.workId}:${it.part}:${it.since}" }) }

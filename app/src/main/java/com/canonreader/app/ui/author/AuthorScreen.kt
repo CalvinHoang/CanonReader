@@ -32,6 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.canonreader.app.data.BooksRepository
 import com.canonreader.app.data.CanonRepository
+import com.canonreader.app.data.ReadSoFar
 import com.canonreader.app.domain.Author
 import com.canonreader.app.domain.Work
 import com.canonreader.app.domain.readingMinutes
@@ -55,7 +56,7 @@ class AuthorViewModel @Inject constructor(
 ) : ViewModel() {
     private val authorId: String = checkNotNull(savedStateHandle["authorId"])
 
-    data class UiState(val author: Author? = null, val works: List<Work> = emptyList(), val read: Map<String, Int> = emptyMap())
+    data class UiState(val author: Author? = null, val works: List<Work> = emptyList(), val read: Map<String, ReadSoFar> = emptyMap())
 
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
@@ -109,7 +110,11 @@ fun AuthorScreen(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        ReadingProgress(state.works.sumOf { state.read[it.id] ?: 0 }, state.works.sumOf { it.postCount })
+                        ReadingProgress(
+                            state.works.mapNotNull { state.read[it.id] }.reduceOrNull(ReadSoFar::plus),
+                            author.postCount,
+                            author.words,
+                        )
                     }
                 }
                 item(key = "works-header") {
@@ -121,7 +126,7 @@ fun AuthorScreen(
                 }
             }
             items(state.works, key = { it.id }) { work ->
-                WorkRow(work = work, read = state.read[work.id] ?: 0, onClick = { onOpenWork(work.id, work.title) })
+                WorkRow(work = work, read = state.read[work.id], onClick = { onOpenWork(work.id, work.title) })
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
         }
@@ -129,7 +134,7 @@ fun AuthorScreen(
 }
 
 @Composable
-private fun WorkRow(work: Work, read: Int, onClick: () -> Unit) {
+private fun WorkRow(work: Work, read: ReadSoFar?, onClick: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -151,7 +156,7 @@ private fun WorkRow(work: Work, read: Int, onClick: () -> Unit) {
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        ReadingProgress(read, work.postCount)
+        ReadingProgress(read, work.postCount, work.words)
     }
 }
 

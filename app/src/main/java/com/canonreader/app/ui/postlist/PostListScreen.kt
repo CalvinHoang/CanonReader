@@ -15,14 +15,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.canonreader.app.data.BookStore
+import com.canonreader.app.data.BooksRepository
 import com.canonreader.app.data.CanonRepository
+import com.canonreader.app.data.ReadSoFar
 import com.canonreader.app.data.ReadStore
 import com.canonreader.app.domain.Post
+import com.canonreader.app.domain.Work
 import com.canonreader.app.ui.books.BookButton
 import com.canonreader.app.ui.components.OverflowMenu
 import com.canonreader.app.ui.components.ReadingProgress
@@ -32,9 +37,11 @@ import com.canonreader.app.ui.theme.CanonOnRibbon
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /** What a post list shows: one work in reading order, or search results. */
@@ -50,6 +57,7 @@ class PostListViewModel @Inject constructor(
     private val deckHolder: PostDeckHolder,
     private val readStore: ReadStore,
     private val bookStore: BookStore,
+    private val books: BooksRepository,
 ) : ViewModel() {
 
     val kind: String = checkNotNull(savedStateHandle["kind"])
@@ -67,10 +75,14 @@ class PostListViewModel @Inject constructor(
     val readIds: StateFlow<Set<Long>> = readStore.entries.map { entries -> entries.map { it.postId }.toHashSet() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), readStore.readIds())
 
-    /** Every part of the work shown, for its progress; empty for a search. */
-    val partIds: StateFlow<List<Long>> = flow {
-        if (kind == ListKind.WORK) emit(repository.partIds()[arg].orEmpty())
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    private val _work = MutableStateFlow<Pair<Work, ReadSoFar?>?>(null)
+    /** The work shown and how much of it has been read; nothing for a search. */
+    val work: StateFlow<Pair<Work, ReadSoFar?>?> = _work.asStateFlow()
+
+    fun reloadProgress() {
+        if (kind != ListKind.WORK) return
+        viewModelScope.launch { _work.value = repository.work(arg)?.let { it to books.progress()[arg] } }
+    }
 
     fun progress(post: Post, read: Set<Long>): Float = if (post.id in read) 1f else bookStore.place(post).coerceAtMost(.99f)
 
@@ -90,7 +102,8 @@ fun PostListScreen(
 ) {
     val state by viewModel.paginator.state.collectAsStateWithLifecycle()
     val read by viewModel.readIds.collectAsStateWithLifecycle()
-    val parts by viewModel.partIds.collectAsStateWithLifecycle()
+    val work by viewModel.work.collectAsStateWithLifecycle()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.reloadProgress() }
     val listState = rememberLazyListState()
 
     Scaffold(
@@ -124,7 +137,7 @@ fun PostListScreen(
                     item(key = "book") {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             BookButton(viewModel.arg, onOpenPost)
-                            ReadingProgress(parts.count { it in read }, parts.size)
+                            work?.let { (work, soFar) -> ReadingProgress(soFar, work.postCount, work.words) }
                         }
                     }
                 }

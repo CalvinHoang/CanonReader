@@ -154,6 +154,15 @@ class CanonRepository @Inject constructor(
         ids
     }.also { parts = it }
 
+    @Volatile private var lengths: Map<Long, Int>? = null
+
+    /** The words in every post. */
+    suspend fun partWords(): Map<Long, Int> = lengths ?: read { db ->
+        db.rawQuery("SELECT id, words FROM posts", null).use { c ->
+            HashMap<Long, Int>(c.count * 2).apply { while (c.moveToNext()) put(c.getLong(0), c.getInt(1)) }
+        }
+    }.also { lengths = it }
+
     /** Lightweight (id, authorId) index of every post. */
     suspend fun postAuthors(): List<Pair<Long, String>> = read { db ->
         db.rawQuery("SELECT id, author_id FROM posts ORDER BY id ASC", null).use { c ->

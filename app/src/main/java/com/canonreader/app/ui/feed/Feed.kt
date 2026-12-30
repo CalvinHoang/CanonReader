@@ -49,6 +49,7 @@ import com.canonreader.app.domain.timeLabel
 import com.canonreader.app.ui.books.offerLabel
 import com.canonreader.app.ui.components.CanonMasthead
 import com.canonreader.app.ui.components.OverflowMenu
+import com.canonreader.app.ui.components.percent
 import com.canonreader.app.ui.components.rememberTopOrRefreshAction
 import com.canonreader.app.ui.picks.Painting
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -73,6 +74,8 @@ class FeedViewModel @Inject constructor(
         val cover: String? = null,
         /** The set of books at random, still to be read, each with a painting if there is one. */
         val mix: List<Pair<OpenBook, String?>> = emptyList(),
+        /** Parts left partway through that aren't shown above. */
+        val halfRead: List<OpenBook> = emptyList(),
         val offers: List<BookOffer> = emptyList(),
         val isLoaded: Boolean = false,
     )
@@ -92,10 +95,12 @@ class FeedViewModel @Inject constructor(
     private suspend fun load() {
         runCatching {
             val open = books.open()
+            val today = mix.out()
             UiState(
                 books = open,
                 cover = open.firstOrNull()?.let { frontPage.cover(it.part.workId) },
-                mix = mix.out().filterNot { it.isRead }.map { it.book to frontPage.cover(it.book.part.workId) },
+                mix = today.filterNot { it.isRead }.map { it.book to frontPage.cover(it.book.part.workId) },
+                halfRead = frontPage.halfRead(today),
                 offers = books.offers(),
                 isLoaded = true,
             )
@@ -108,13 +113,18 @@ class FeedViewModel @Inject constructor(
 
     fun putDown(workId: String) = store.putDown(workId)
 
+    fun putAway(book: OpenBook) {
+        store.away(book.part)
+        refresh()
+    }
+
     fun start(offer: BookOffer, onOpenPost: (Long) -> Unit) {
         store.start(offer.workId, offer.nextPart)
         viewModelScope.launch { canon.postInWork(offer.workId, offer.nextPart)?.let { onOpenPost(it.id) } }
     }
 }
 
-/** The front page: the books on the go, whichever is next first, then a set of books at random. */
+/** The front page: the books on the go, whichever is next first, a set of books at random, and what was left unfinished. */
 @Composable
 fun FeedScreen(
     onOpenPost: (Long) -> Unit,
@@ -165,6 +175,18 @@ fun FeedScreen(
                 }
                 items(state.mix, key = { (book, _) -> "mix-${book.book.workId}" }) { (book, cover) ->
                     BookCard(book, cover, onClick = { onOpenPost(book.part.id) }, onPutDown = null)
+                }
+            }
+            if (state.halfRead.isNotEmpty()) {
+                item(key = "continue") {
+                    Text(
+                        "Continue",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(horizontal = 16.dp).padding(top = 20.dp, bottom = 4.dp),
+                    )
+                }
+                items(state.halfRead, key = { "half-${it.part.id}" }) { book ->
+                    ContinueRow(book, onClick = { onOpenPost(book.part.id) }, onPutAway = { viewModel.putAway(book) })
                 }
             }
             if (state.offers.isNotEmpty()) {
@@ -236,6 +258,31 @@ internal fun BookCard(book: OpenBook, cover: String?, onClick: () -> Unit, onPut
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
+}
+
+/** A part left partway through. It stays until it is finished or put away. */
+@Composable
+private fun ContinueRow(book: OpenBook, onClick: () -> Unit, onPutAway: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(vertical = 12.dp)) {
+            Text(book.label(), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            Text(book.part.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                "${book.part.authorName} · ${percent(book.place)} · ${timeLabel(book.minutesLeft())} left",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+        IconButton(onClick = onPutAway) {
+            Icon(
+                Icons.Filled.Close,
+                contentDescription = "Remove ${book.part.workTitle} from Continue",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 @Composable

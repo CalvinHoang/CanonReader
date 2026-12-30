@@ -24,11 +24,15 @@ Canon is an Android app built from [Marginal Reader](https://github.com/CalvinHo
 - Settings limits the lottery to 4, 8 or 12 books, to get further into each. When one is finished another takes its place, and any can be swapped.
 - A book appears with a painting if one of the hand-picked passages comes from it.
 
+**Continue**, at the bottom, holds anything you left partway through, until you finish it or remove it. Removing it keeps your place. A book waiting there isn't drawn for Today while there are others, so a chapter that takes weeks doesn't use up one of the four.
+
+The reading screen shows how far in you are and the time left.
+
 Lunar Home's left page shows the same page through `CanonFeedProvider`.
 
 ## The library
 
-Everything else is under **Explore**: every author, every work in reading order, and full-text search. Each author and work shows how many of its parts you've read, and each part whether it's finished or how far in you are.
+Everything else is under **Explore**: every author, every work in reading order, and full-text search. Each author and work shows how much of it you've read, counted in words so that part of a long chapter shows, and each part whether it's finished or how far in you are.
 
 **A famous passage** opens one of 48 short passages picked by hand, unread ones first, each self-contained (most take one to three minutes), with a painting and a line from the text as its headline.
 

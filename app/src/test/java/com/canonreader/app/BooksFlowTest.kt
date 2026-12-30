@@ -3,6 +3,7 @@ package com.canonreader.app
 import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ActivityScenario
@@ -244,6 +246,7 @@ class BooksFlowTest {
             waitFor { shows(halfway) }
             compose.waitForIdle()
             assertFalse("opened at the top", shows("9 hr 43 min read"))
+            assertTrue("says how far in", shows("50% · 4 hr 5"))
             compose.onNode(list).performTouchInput { swipeUp() }
             waitFor { books.place(part) > 0.5f }
             assertEquals("a swipe is a small part of it", 0.5f, books.place(part), 0.01f)
@@ -254,6 +257,44 @@ class BooksFlowTest {
             compose.onNodeWithText("Mark as read").performClick()
             waitFor { reads.isRead(part.id) }
         }
+    }
+
+    @Test
+    fun aPartLeftUnfinishedWaitsAtTheBottomOfTheFrontPage(): Unit = runBlocking {
+        val prefs = context.getSharedPreferences("mix", Context.MODE_PRIVATE)
+        val today = LocalDate.now().toEpochDay()
+        val canon = CanonDatabase(context).let { CanonRepository(it, SearchIndex(context, it)) }
+        val part = canon.post(canon.partIds().getValue("in-search-of-lost-time")[8])!!
+        val glanced = canon.post(canon.partIds().getValue("bleak-house")[0])!!
+        prefs.edit().putString("slots", "in-search-of-lost-time:8:$today,ulysses:0:$today,moby-dick:0:$today,maxims:0:$today").commit()
+        books.savePlace(part, 0.25f)
+        books.savePlace(glanced, 0.05f)
+        assertTrue("today's set still has it", frontPage.rows().none { it.section == "Continue" })
+
+        // The next day it makes way for four others.
+        prefs.edit().putString("slots", prefs.getString("slots", "")!!.replace(":$today", ":${today - 1}")).commit()
+        val rows = frontPage.rows()
+        assertEquals(4, rows.count { it.section == "Today" })
+        assertTrue(rows.none { it.section == "Today" && it.author == "Marcel Proust" })
+        assertEquals(part.id, rows.last().id)
+        assertEquals(1, rows.count { it.section == "Continue" })
+
+        val repository = BooksRepository(books, canon, reads)
+        assertEquals("a quarter of the chapter counts", (part.words * 0.25f).toInt(), repository.progress().getValue(part.workId).words)
+
+        val list = hasScrollToIndexAction()
+        ActivityScenario.launch<MainActivity>(intent()).use {
+            waitFor { frontPageIsThere() && shows("Today") }
+            compose.onNode(list).performScrollToNode(hasContentDescription("Remove In Search of Lost Time from Continue"))
+            assertTrue(shows("Marcel Proust · 25% · 7 hr 17 min left"))
+            compose.onNodeWithContentDescription("Remove In Search of Lost Time from Continue").performClick()
+            waitFor { !shows("Marcel Proust · 25%") }
+        }
+        assertEquals("its place is kept", 0.25f, books.place(part), 0f)
+        books.savePlace(part, 0.3f)
+        assertEquals("reading it again brings it back", part.id, frontPage.rows().last().id)
+        reads.markRead(part.id)
+        assertTrue(frontPage.rows().none { it.section == "Continue" })
     }
 
     @Test

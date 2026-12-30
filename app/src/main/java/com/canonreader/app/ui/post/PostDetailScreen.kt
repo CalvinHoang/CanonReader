@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
@@ -23,6 +25,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
@@ -32,10 +35,13 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -52,6 +58,7 @@ import com.canonreader.app.ui.components.OverflowMenu
 import com.canonreader.app.ui.components.ReachedEndEffect
 import com.canonreader.app.ui.components.SelectionClearProvider
 import com.canonreader.app.ui.components.SelectableSurface
+import com.canonreader.app.ui.components.percent
 import com.canonreader.app.ui.theme.CanonOnRibbon
 import com.canonreader.app.ui.theme.ribbonColor
 
@@ -104,6 +111,7 @@ private fun PostDetailPage(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val isSaved by viewModel.isSaved.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val listState = rememberLazyListState()
 
     Scaffold(
         topBar = {
@@ -115,7 +123,7 @@ private fun PostDetailPage(
                         navigationIconContentColor = CanonOnRibbon,
                         actionIconContentColor = CanonOnRibbon,
                     ),
-                    title = {},
+                    title = { PlaceLabel(state, listState) },
                     navigationIcon = {
                         IconButton(onClick = onBack) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -150,6 +158,7 @@ private fun PostDetailPage(
                     },
                 )
                 GiltRule()
+                PlaceLine(state, listState)
             }
         },
     ) { innerPadding ->
@@ -170,7 +179,6 @@ private fun PostDetailPage(
         }
 
         val isRead by viewModel.isRead.collectAsStateWithLifecycle()
-        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
         ReachedEndEffect(post.id, listState, endIndex = TEXT_INDEX + passage.pieces.size, onReached = viewModel::markRead)
         val isAtPlace = rememberReadingPlace(post.id, listState, passage, state.place, state.isStale, viewModel::savePlace)
 
@@ -229,6 +237,36 @@ private fun PostDetailPage(
             }
         }
     }
+}
+
+/** "34% · 6 hr 25 min left", once the reader is into the text. */
+@Composable
+private fun PlaceLabel(state: PostDetailViewModel.UiState, listState: LazyListState) {
+    val post = state.post ?: return
+    val passage = state.passage ?: return
+    // Worked out here rather than in the page, so that scrolling redraws only the label.
+    val label by remember(post.id, passage) {
+        derivedStateOf {
+            val place = listState.shownPlace(passage)
+            when {
+                place <= 0f -> ""
+                place >= 1f -> "100%"
+                else -> "${percent(place)} · ${timeLabel(readingMinutes((post.words * (1 - place)).toInt()))} left"
+            }
+        }
+    }
+    Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+}
+
+@Composable
+private fun PlaceLine(state: PostDetailViewModel.UiState, listState: LazyListState) {
+    val passage = state.passage ?: return
+    LinearProgressIndicator(
+        progress = { listState.shownPlace(passage) },
+        modifier = Modifier.fillMaxWidth().height(2.dp),
+        trackColor = Color.Transparent,
+        drawStopIndicator = {},
+    )
 }
 
 /** The last lines of the previous part, for a book picked up after a while. */

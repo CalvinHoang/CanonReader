@@ -65,4 +65,18 @@ private fun LazyListState.place(passage: Passage): Float {
     return passage.place(index - TEXT_INDEX, (firstVisibleItemScrollOffset.toFloat() / text.size).coerceIn(0f, 1f))
 }
 
+/**
+ * How much of the text has gone by, for showing: 0 at the top and 1 once its last line is on
+ * screen, where [place], which goes by the top of the screen, never quite gets.
+ */
+internal fun LazyListState.shownPlace(passage: Passage): Float {
+    val top = place(passage)
+    val end = TEXT_INDEX + passage.pieces.size
+    val last = layoutInfo.visibleItemsInfo.lastOrNull() ?: return 0f
+    if (last.index >= end || top <= 0f) return if (top > 0f) 1f else 0f
+    val seen = ((layoutInfo.viewportEndOffset - last.offset).toFloat() / last.size.coerceAtLeast(1)).coerceIn(0f, 1f)
+    val bottom = passage.place(last.index - TEXT_INDEX, seen)
+    return (top / (1f - (bottom - top)).coerceAtLeast(0.001f)).coerceIn(0f, 1f)
+}
+
 private const val SETTLE_MS = 400L

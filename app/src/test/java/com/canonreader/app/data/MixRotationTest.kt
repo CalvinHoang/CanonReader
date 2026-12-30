@@ -17,7 +17,7 @@ class MixRotationTest {
         read: Set<String> = emptySet(),
         started: Set<String> = emptySet(),
         shuffle: Boolean = false,
-    ) = MixRotation.next(slots, books, today, Random(seed), shuffle, { it.workId in read }, { it.workId in started })
+    ) = MixRotation.next(slots, books, today, Random(seed), shuffle, { it.workId in read }, started)
 
     private fun MixSlot.author() = workId.substringBefore('-')
 
@@ -66,11 +66,12 @@ class MixRotationTest {
     }
 
     @Test
-    fun aHalfReadPartCanComeUpAgain() {
-        val slot = MixSlot("w1-1", 0, 100)
-        fun hits(started: Set<String>) = (1..100).count { seed -> next(listOf(slot), 101, seed = seed, started = started).any { it.workId == "w1-1" } }
-        assertEquals(0, hits(emptySet()))
-        assertTrue(hits(setOf("w1-1")) > 40)
+    fun aHalfReadBookIsNotDrawnButStaysInTheSetItIsIn() {
+        val half = setOf("w1-1")
+        assertTrue((1..100).none { seed -> next(emptyList(), 100, seed = seed, started = half).any { it.workId == "w1-1" } })
+        val set = listOf(MixSlot("w1-1", 0, 100)) + next(emptyList(), 100, books.filter { it.authorId != "a1" }).take(3)
+        assertEquals(set, next(set, 100, started = half))
+        assertEquals("unless there are no others", 3, next(emptyList(), 100, books.filter { it.authorId == "a3" }, started = setOf("w3-1", "w3-2", "w3-3")).size)
     }
 
     @Test

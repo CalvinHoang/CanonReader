@@ -45,6 +45,7 @@ import androidx.lifecycle.viewModelScope
 import com.canonreader.app.data.BooksRepository
 import com.canonreader.app.data.CanonRepository
 import com.canonreader.app.data.PicksRepository
+import com.canonreader.app.data.ReadSoFar
 import com.canonreader.app.domain.Author
 import com.canonreader.app.domain.readingMinutes
 import com.canonreader.app.ui.components.OverflowMenu
@@ -69,16 +70,18 @@ class ExploreViewModel @Inject constructor(
     private val _authors = MutableStateFlow<List<Author>>(emptyList())
     val authors: StateFlow<List<Author>> = _authors.asStateFlow()
 
-    /** How many parts of each author have been read. */
-    private val _read = MutableStateFlow<Map<String, Int>>(emptyMap())
-    val read: StateFlow<Map<String, Int>> = _read.asStateFlow()
+    /** How much of each author has been read. */
+    private val _read = MutableStateFlow<Map<String, ReadSoFar>>(emptyMap())
+    val read: StateFlow<Map<String, ReadSoFar>> = _read.asStateFlow()
 
     fun reload() {
         viewModelScope.launch {
             val authors = runCatching { repository.authors() }.getOrDefault(emptyList())
             _authors.value = authors
             val byWork = runCatching { books.progress() }.getOrDefault(emptyMap())
-            _read.value = authors.associate { author -> author.id to repository.works(author.id).sumOf { byWork[it.id] ?: 0 } }
+            _read.value = authors.associate { author ->
+                author.id to repository.works(author.id).mapNotNull { byWork[it.id] }.fold(ReadSoFar(), ReadSoFar::plus)
+            }
         }
     }
 
@@ -146,7 +149,7 @@ fun ExploreScreen(
                 )
             }
             items(authors, key = { it.id }) { author ->
-                AuthorRow(author = author, read = read[author.id] ?: 0, onClick = { onOpenAuthor(author.id) })
+                AuthorRow(author = author, read = read[author.id], onClick = { onOpenAuthor(author.id) })
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
         }
@@ -175,7 +178,7 @@ private fun SearchField(onSearch: (String) -> Unit) {
 }
 
 @Composable
-private fun AuthorRow(author: Author, read: Int, onClick: () -> Unit) {
+private fun AuthorRow(author: Author, read: ReadSoFar?, onClick: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -198,6 +201,6 @@ private fun AuthorRow(author: Author, read: Int, onClick: () -> Unit) {
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        ReadingProgress(read, author.postCount)
+        ReadingProgress(read, author.postCount, author.words)
     }
 }

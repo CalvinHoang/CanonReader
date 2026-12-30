@@ -65,6 +65,14 @@ data class Shelf(val books: List<Book> = emptyList()) {
 /** A book with the part that is waiting. */
 data class OpenBook(val book: Book, val part: Post, val parts: Int, /** How far into the part, 0 to 1. */ val place: Float)
 
+/** A place kept inside an unfinished part, last read [at]. */
+data class HalfRead(val workId: String, val part: Int, val place: Float, val at: Long)
+
+/** How much of a work has been read: whole parts, and words, which count the unfinished parts too. */
+data class ReadSoFar(val parts: Int = 0, val words: Int = 0) {
+    operator fun plus(other: ReadSoFar) = ReadSoFar(parts + other.parts, words + other.words)
+}
+
 /** Keeps the [Shelf] and the reader's place inside each unfinished part. */
 @Singleton
 class BookStore @Inject constructor(@ApplicationContext context: Context) {
@@ -90,14 +98,38 @@ class BookStore @Inject constructor(@ApplicationContext context: Context) {
 
     fun savePlace(post: Post, place: Float) {
         if (place <= 0f) return clearPlace(post)
-        prefs.edit { putFloat(placeKey(post.workId, post.workSeq), place.coerceAtMost(1f)) }
+        val key = placeKey(post.workId, post.workSeq)
+        prefs.edit {
+            putFloat(key, place.coerceAtMost(1f))
+            putLong(AT + key, System.currentTimeMillis())
+            remove(AWAY + key)
+        }
         update { it.touched(post.workId, System.currentTimeMillis()) }
     }
 
-    private fun clearPlace(post: Post) = prefs.edit { remove(placeKey(post.workId, post.workSeq)) }
+    private fun clearPlace(post: Post) = prefs.edit {
+        val key = placeKey(post.workId, post.workSeq)
+        listOf(key, AT + key, AWAY + key).forEach(::remove)
+    }
+
+    /** Every unfinished part, the last one read first, apart from those the reader has put [away]. */
+    fun halfRead(): List<HalfRead> = prefs.all.mapNotNull { (key, place) ->
+        if (!key.startsWith(PLACE) || place !is Float || prefs.getBoolean(AWAY + key, false)) return@mapNotNull null
+        val part = key.substringAfterLast('_').toIntOrNull() ?: return@mapNotNull null
+        HalfRead(key.removePrefix(PLACE).substringBeforeLast('_'), part, place, prefs.getLong(AT + key, 0L))
+    }.sortedByDescending { it.at }
+
+    /** Takes a part out of [halfRead] until it is next read. Its place is kept. */
+    fun away(post: Post) = prefs.edit { putBoolean(AWAY + placeKey(post.workId, post.workSeq), true) }
+
+    /** The furthest place in each unfinished part of each work. */
+    fun places(): Map<String, Map<Int, Float>> = prefs.all.entries
+        .filter { (key, place) -> key.startsWith(PLACE) && place is Float }
+        .groupBy({ it.key.removePrefix(PLACE).substringBeforeLast('_') }) { it.key.substringAfterLast('_').toInt() to it.value as Float }
+        .mapValues { it.value.toMap() }
 
     // By place in the work, since post ids move when the corpus grows.
-    private fun placeKey(workId: String, part: Int) = "place_${workId}_$part"
+    private fun placeKey(workId: String, part: Int) = "$PLACE${workId}_$part"
 
     @Synchronized
     private fun update(change: (Shelf) -> Shelf) {
@@ -124,6 +156,9 @@ class BookStore @Inject constructor(@ApplicationContext context: Context) {
 
     private companion object {
         const val KEY_SHELF = "shelf"
+        const val PLACE = "place_"
+        const val AT = "at_"
+        const val AWAY = "away_"
     }
 }
 
@@ -157,10 +192,41 @@ class BooksRepository @Inject constructor(
         BookOffer(it.id, it.title, canon.authorName(it.authorId), it.postCount, nextPart(workId))
     }
 
-    /** How many parts of each work have been read; works with none are left out. */
-    suspend fun progress(): Map<String, Int> {
+    /** How much of each work has been read; works not begun are left out. */
+    suspend fun progress(): Map<String, ReadSoFar> {
         val read = readStore.readIds()
-        return canon.partIds().mapValues { (_, ids) -> ids.count { it in read } }.filterValues { it > 0 }
+        val words = canon.partWords()
+        val places = store.places()
+        return canon.partIds().mapValues { (workId, ids) ->
+            ids.foldIndexed(ReadSoFar()) { part, sum, id ->
+                val length = words[id] ?: 0
+                val place = places[workId]?.get(part)
+                when {
+                    id in read -> sum + ReadSoFar(1, length)
+                    place != null -> sum + ReadSoFar(0, (length * place).toInt())
+                    else -> sum
+                }
+            }
+        }.filterValues { it.words > 0 }
+    }
+
+    /**
+     * Parts left partway through, the last one read first. Not those waiting on the shelf, which
+     * the front page shows anyway, nor those the reader only glanced at.
+     */
+    suspend fun halfRead(): List<OpenBook> {
+        val read = readStore.readIds()
+        val ids = canon.partIds()
+        val begun = store.halfRead().mapNotNull { half ->
+            val id = ids[half.workId]?.getOrNull(half.part) ?: return@mapNotNull null
+            val waiting = store.shelf.value.book(half.workId)?.let { it.open && it.nextPart == half.part } == true
+            if (id in read || waiting) null else id to half
+        }.toMap()
+        return canon.postsByIds(begun.keys.toList()).mapNotNull { post ->
+            val half = begun.getValue(post.id)
+            if (half.place * post.words < GLANCE_WORDS) return@mapNotNull null
+            OpenBook(Book(half.workId, half.part, half.at), post, ids.getValue(half.workId).size, half.place)
+        }
     }
 
     /**
@@ -179,6 +245,9 @@ class BooksRepository @Inject constructor(
 
     private companion object {
         const val OFFERS = 2
+
+        /** About a screenful. */
+        const val GLANCE_WORDS = 150
 
         /** Good places to begin, shortest first: four to eight parts each. */
         val SHORT_WORKS = listOf("crito", "euthyphro", "apology", "ion", "laches", "lysis", "meno")

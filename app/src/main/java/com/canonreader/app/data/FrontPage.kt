@@ -19,7 +19,7 @@ data class FrontRow(
     val isRead: Boolean = false,
 )
 
-/** The books on the go in turn order, then a set of books at random. */
+/** The books on the go in turn order, then a set of books at random, then anything left partway through. */
 @Singleton
 class FrontPage @Inject constructor(
     private val books: BooksRepository,
@@ -31,8 +31,16 @@ class FrontPage @Inject constructor(
         val bookRows = open.mapIndexed { index, book ->
             row(book, if (open.size == 1) "Your book" else "Your books", if (index == 0) cover(book.part.workId).orEmpty() else "")
         }
-        val mixRows = mix.out().map { row(it.book, "Today", cover(it.book.part.workId).orEmpty(), it.isRead) }
-        return bookRows + mixRows
+        val today = mix.out()
+        val mixRows = today.map { row(it.book, "Today", cover(it.book.part.workId).orEmpty(), it.isRead) }
+        val halfRows = halfRead(today).map { row(it, "Continue") }
+        return bookRows + mixRows + halfRows
+    }
+
+    /** What the reader left partway through, unless [today]'s set is already showing it. */
+    suspend fun halfRead(today: List<MixRepository.Out>): List<OpenBook> {
+        val shown = today.map { it.book.part.id }.toSet()
+        return books.halfRead().filter { it.part.id !in shown }
     }
 
     private fun row(book: OpenBook, section: String, image: String = "", isRead: Boolean = false) = FrontRow(

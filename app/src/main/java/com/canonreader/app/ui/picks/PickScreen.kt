@@ -64,7 +64,7 @@ class PickViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             val pick = runCatching { picks.pick(id) }.getOrNull()
-            val next = runCatching { picks.out() }.getOrDefault(emptyList()).firstOrNull { it.id != id }
+            val next = runCatching { picks.random(except = id) }.getOrNull()
             _state.value = UiState(pick, next, isLoading = false)
         }
     }
@@ -159,7 +159,7 @@ fun PickContent(
                 buildString {
                     append(pick.workTitle)
                     pick.translator?.let { append(", translated by ").append(it) }
-                    append(".\nPainting: ${pick.painting}, ${pick.artist}. The Met, Open Access.")
+                    append(".\nPainting: ${pick.painting}, ${pick.artist}. ${pick.museum}.")
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

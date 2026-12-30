@@ -21,6 +21,7 @@ import com.canonreader.app.data.BookStore
 import com.canonreader.app.data.BooksRepository
 import com.canonreader.app.data.CanonRepository
 import com.canonreader.app.data.OpenBook
+import com.canonreader.app.data.ReadStore
 import com.canonreader.app.data.label
 import com.canonreader.app.domain.partLabel
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -37,6 +38,7 @@ class BookButtonViewModel @Inject constructor(
     private val books: BooksRepository,
     private val store: BookStore,
     private val canon: CanonRepository,
+    private val readStore: ReadStore,
 ) : ViewModel() {
     data class UiState(val offer: BookOffer, val isOpen: Boolean, val isFull: Boolean, val onTheGo: List<OpenBook>)
 
@@ -46,7 +48,7 @@ class BookButtonViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            combine(workId.filterNotNull(), books.shelf) { id, shelf -> id to shelf }.collect { (id, shelf) ->
+            combine(workId.filterNotNull(), books.shelf, readStore.entries) { id, shelf, _ -> id to shelf }.collect { (id, shelf) ->
                 _state.value = runCatching { books.offer(id) }.getOrNull()?.let { offer ->
                     UiState(offer, isOpen = shelf.book(id)?.open == true, isFull = shelf.isFull, onTheGo = books.open())
                 }
@@ -63,8 +65,8 @@ class BookButtonViewModel @Inject constructor(
     /** Puts the work on the shelf if it isn't there and opens its waiting part. */
     fun read(onOpenPost: (Long) -> Unit) {
         val id = workId.value ?: return
-        store.start(id)
         viewModelScope.launch {
+            store.start(id, books.nextPart(id))
             canon.postInWork(id, store.shelf.value.book(id)?.nextPart ?: 0)?.let { onOpenPost(it.id) }
         }
     }

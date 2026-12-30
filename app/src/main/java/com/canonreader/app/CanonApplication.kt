@@ -3,6 +3,7 @@ package com.canonreader.app
 import android.app.Application
 import androidx.work.WorkManager
 import com.canonreader.app.data.BookStore
+import com.canonreader.app.data.MixRepository
 import com.canonreader.app.data.ReadStore
 import com.canonreader.app.data.SavedStore
 import com.canonreader.app.data.preferences.ThemePreferences
@@ -31,6 +32,9 @@ class CanonApplication : Application() {
     lateinit var bookStore: dagger.Lazy<BookStore>
 
     @Inject
+    lateinit var mix: dagger.Lazy<MixRepository>
+
+    @Inject
     lateinit var themePreferences: dagger.Lazy<ThemePreferences>
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -46,6 +50,7 @@ class CanonApplication : Application() {
                 savedStore.get().entries.drop(1),
                 readStore.get().entries.drop(1),
                 bookStore.get().shelf.drop(1),
+                mix.get().changes.drop(1),
                 themePreferences.get().themeMode.drop(1),
             ).collect {
                 CanonPassageWidget.refreshAll(this@CanonApplication)

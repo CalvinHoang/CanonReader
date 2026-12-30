@@ -17,7 +17,20 @@ Canon is an Android app built from [Marginal Reader](https://github.com/CalvinHo
 - An unfinished part opens where you stopped. After a week away it opens a few lines earlier, or, at the start of a part, with the last lines of the one before.
 - Start a book from its page in the library, from a passage, or from the short ones the front page suggests. Putting one down keeps its place.
 
-Below them are four **passages** from a list of 48, each self-contained (most take one to three minutes), with a painting and a line from the text as its headline. One you finish is replaced the next day, and one you ignore for three days gives way to another.
+**Today** is a set of four books drawn at random from the whole library, each by a different author, and each at the first part you haven't read: one might be fifty parts in and the next at its beginning.
+
+- The books are a lottery, and authors are drawn before works, so Nietzsche's ten books come up no more often than Montaigne's one.
+- Finish the set and another four come at once, as often as you like. The shuffle button swaps it for another at any time, and a new day starts a new one.
+- Settings limits the lottery to 4, 8 or 12 books, to get further into each. When one is finished another takes its place, and any can be swapped.
+- A book appears with a painting if one of the hand-picked passages comes from it.
+
+Lunar Home's left page shows the same page through `CanonFeedProvider`.
+
+## The library
+
+Everything else is under **Explore**: every author, every work in reading order, and full-text search. Each author and work shows how many of its parts you've read, and each part whether it's finished or how far in you are.
+
+**A famous passage** opens one of 48 short passages picked by hand, unread ones first, each self-contained (most take one to three minutes), with a painting and a line from the text as its headline.
 
 `pipeline/picks.py` holds the list. It cuts each passage out of `canon.db`, stops if a boundary or headline isn't in the text word for word, and fetches the paintings from The Met's and the Art Institute of Chicago's open-access collections (public domain). To add picks, append to the list, because a pick's id is its position:
 
@@ -25,12 +38,6 @@ Below them are four **passages** from a list of 48, each self-contained (most ta
 pip install pillow
 python3 pipeline/picks.py
 ```
-
-Lunar Home's left page shows the same books and passages through `CanonFeedProvider`.
-
-## The library
-
-Everything else is under **Explore**: every author, every work in reading order, and full-text search.
 
 ## What's in it
 

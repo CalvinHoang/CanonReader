@@ -32,9 +32,9 @@ data class Shelf(val books: List<Book> = emptyList()) {
 
     fun book(workId: String): Book? = books.firstOrNull { it.workId == workId }
 
-    /** Opens a new book at the front, or picks a put-down one back up where it was left. */
-    fun start(workId: String): Shelf {
-        val book = book(workId) ?: Book(workId)
+    /** Opens a new book at the front, or picks a put-down one back up where it was left or, if given, at [part]. */
+    fun start(workId: String, part: Int? = null): Shelf {
+        val book = (book(workId) ?: Book(workId)).let { if (part == null || it.open && it in books) it else it.copy(nextPart = part) }
         if (isFull || (book in open)) return this
         return Shelf(listOf(book.copy(open = true)) + books.filterNot { it.workId == workId })
     }
@@ -73,7 +73,7 @@ class BookStore @Inject constructor(@ApplicationContext context: Context) {
     private val _shelf = MutableStateFlow(readShelf())
     val shelf: StateFlow<Shelf> = _shelf.asStateFlow()
 
-    fun start(workId: String) = update { it.start(workId) }
+    fun start(workId: String, part: Int? = null) = update { it.start(workId, part) }
     fun putDown(workId: String) = update { it.putDown(workId) }
 
     fun finished(post: Post, parts: Int) {
@@ -84,18 +84,20 @@ class BookStore @Inject constructor(@ApplicationContext context: Context) {
     fun unfinished(post: Post) = update { it.unfinished(post.workId, post.workSeq) }
 
     /** How far into [post] the reader got: 0 is the top of the text, 1 its end. */
-    fun place(post: Post): Float = prefs.getFloat(placeKey(post), 0f)
+    fun place(post: Post): Float = place(post.workId, post.workSeq)
+
+    fun place(workId: String, part: Int): Float = prefs.getFloat(placeKey(workId, part), 0f)
 
     fun savePlace(post: Post, place: Float) {
         if (place <= 0f) return clearPlace(post)
-        prefs.edit { putFloat(placeKey(post), place.coerceAtMost(1f)) }
+        prefs.edit { putFloat(placeKey(post.workId, post.workSeq), place.coerceAtMost(1f)) }
         update { it.touched(post.workId, System.currentTimeMillis()) }
     }
 
-    private fun clearPlace(post: Post) = prefs.edit { remove(placeKey(post)) }
+    private fun clearPlace(post: Post) = prefs.edit { remove(placeKey(post.workId, post.workSeq)) }
 
     // By place in the work, since post ids move when the corpus grows.
-    private fun placeKey(post: Post) = "place_${post.workId}_${post.workSeq}"
+    private fun placeKey(workId: String, part: Int) = "place_${workId}_$part"
 
     @Synchronized
     private fun update(change: (Shelf) -> Shelf) {
@@ -133,6 +135,7 @@ data class BookOffer(val workId: String, val title: String, val authorName: Stri
 class BooksRepository @Inject constructor(
     private val store: BookStore,
     private val canon: CanonRepository,
+    private val readStore: ReadStore,
 ) {
     val shelf: StateFlow<Shelf> = store.shelf
 
@@ -151,7 +154,27 @@ class BooksRepository @Inject constructor(
     }
 
     suspend fun offer(workId: String): BookOffer? = canon.work(workId)?.let {
-        BookOffer(it.id, it.title, canon.authorName(it.authorId), it.postCount, store.shelf.value.book(workId)?.nextPart ?: 0)
+        BookOffer(it.id, it.title, canon.authorName(it.authorId), it.postCount, nextPart(workId))
+    }
+
+    /** How many parts of each work have been read; works with none are left out. */
+    suspend fun progress(): Map<String, Int> {
+        val read = readStore.readIds()
+        return canon.partIds().mapValues { (_, ids) -> ids.count { it in read } }.filterValues { it > 0 }
+    }
+
+    /**
+     * Where the reader is up to in a work: the waiting part of an open book, and otherwise the
+     * first part not read yet, however the earlier ones came to be read. A work read to the end
+     * starts again.
+     */
+    suspend fun nextPart(workId: String): Int {
+        val book = store.shelf.value.book(workId)
+        val from = book?.nextPart ?: 0
+        if (book?.open == true) return from
+        val read = readStore.readIds()
+        val ids = canon.partIds()[workId].orEmpty()
+        return (from until ids.size).firstOrNull { ids[it] !in read } ?: from
     }
 
     private companion object {

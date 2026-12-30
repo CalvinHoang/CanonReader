@@ -143,7 +143,16 @@ class CanonRepository @Inject constructor(
             }
         }
 
-    suspend fun randomId(): Long? = total().takeIf { it > 0 }?.let { (0 until it).random().toLong() }
+    @Volatile private var parts: Map<String, List<Long>>? = null
+
+    /** The post ids of every work, in reading order. */
+    suspend fun partIds(): Map<String, List<Long>> = parts ?: read { db ->
+        val ids = HashMap<String, MutableList<Long>>()
+        db.rawQuery("SELECT work_id, id FROM posts ORDER BY work_id, work_seq", null).use { c ->
+            while (c.moveToNext()) ids.getOrPut(c.getString(0)) { mutableListOf() } += c.getLong(1)
+        }
+        ids
+    }.also { parts = it }
 
     /** Lightweight (id, authorId) index of every post. */
     suspend fun postAuthors(): List<Pair<Long, String>> = read { db ->

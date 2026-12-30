@@ -48,7 +48,8 @@ fun AboutScreen(onBack: () -> Unit) {
             Para(
                 "Seventeen authors from Homer to Nietzsche, in short passages and in whole " +
                     "books read a part at a time. Up to three books can be on the go. Each waits at the part " +
-                    "you're up to for as long as you like, and finishing a part brings the next book forward.",
+                    "you're up to for as long as you like, and finishing a part brings the next book forward. " +
+                    "Below them are four books at random, each at the first part you haven't read. Finish them and four more come, or shuffle for another set.",
             )
             Heading("What's changed, and what hasn't")
             Para(

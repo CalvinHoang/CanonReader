@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,9 +40,8 @@ import com.canonreader.app.data.BookStore
 import com.canonreader.app.data.BooksRepository
 import com.canonreader.app.data.CanonRepository
 import com.canonreader.app.data.FrontPage
+import com.canonreader.app.data.MixRepository
 import com.canonreader.app.data.OpenBook
-import com.canonreader.app.data.Pick
-import com.canonreader.app.data.PicksRepository
 import com.canonreader.app.data.label
 import com.canonreader.app.data.minutesLeft
 import com.canonreader.app.data.teaser
@@ -50,7 +50,6 @@ import com.canonreader.app.ui.components.CanonMasthead
 import com.canonreader.app.ui.components.OverflowMenu
 import com.canonreader.app.ui.components.rememberTopOrRefreshAction
 import com.canonreader.app.ui.picks.Painting
-import com.canonreader.app.ui.picks.PickCard
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -60,18 +59,19 @@ import javax.inject.Inject
 
 @HiltViewModel
 class FeedViewModel @Inject constructor(
-    private val picks: PicksRepository,
     private val books: BooksRepository,
     private val store: BookStore,
     private val canon: CanonRepository,
     private val frontPage: FrontPage,
+    private val mix: MixRepository,
 ) : ViewModel() {
     data class UiState(
         val books: List<OpenBook> = emptyList(),
         /** Painting for the book at the top. */
         val cover: String? = null,
+        /** The set of books at random, still to be read, each with a painting if there is one. */
+        val mix: List<Pair<OpenBook, String?>> = emptyList(),
         val offers: List<BookOffer> = emptyList(),
-        val picks: List<Pick> = emptyList(),
         val isLoaded: Boolean = false,
     )
 
@@ -90,22 +90,34 @@ class FeedViewModel @Inject constructor(
     private suspend fun load() {
         runCatching {
             val open = books.open()
-            UiState(open, open.firstOrNull()?.let { frontPage.cover(it.part.workId) }, books.offers(), picks.out(), isLoaded = true)
+            UiState(
+                books = open,
+                cover = open.firstOrNull()?.let { frontPage.cover(it.part.workId) },
+                mix = mix.out().filterNot { it.isRead }.map { it.book to frontPage.cover(it.book.part.workId) },
+                offers = books.offers(),
+                isLoaded = true,
+            )
         }.onSuccess { _state.value = it }
+    }
+
+    fun shuffle() {
+        viewModelScope.launch {
+            mix.shuffle()
+            load()
+        }
     }
 
     fun putDown(workId: String) = store.putDown(workId)
 
     fun start(offer: BookOffer, onOpenPost: (Long) -> Unit) {
-        store.start(offer.workId)
+        store.start(offer.workId, offer.nextPart)
         viewModelScope.launch { canon.postInWork(offer.workId, offer.nextPart)?.let { onOpenPost(it.id) } }
     }
 }
 
-/** The front page: the books on the go, whichever is next first, then short passages. */
+/** The front page: the books on the go, whichever is next first, then a set of books at random. */
 @Composable
 fun FeedScreen(
-    onOpenPick: (Long) -> Unit,
     onOpenPost: (Long) -> Unit,
     onOpenLibrary: () -> Unit,
     onOpenSaved: () -> Unit,
@@ -143,21 +155,33 @@ fun FeedScreen(
                     onPutDown = { viewModel.putDown(book.book.workId) },
                 )
             }
+            if (state.mix.isNotEmpty()) {
+                item(key = "today") {
+                    Row(Modifier.padding(start = 16.dp, top = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Today", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                        IconButton(onClick = viewModel::shuffle) {
+                            Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle", tint = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+                items(state.mix, key = { (book, _) -> "mix-${book.book.workId}" }) { (book, cover) ->
+                    BookCard(book, cover, onClick = { onOpenPost(book.part.id) }, onPutDown = null)
+                }
+            }
             if (state.offers.isNotEmpty()) {
                 item(key = "offers") {
                     OfferCard(state.offers, hasBooks = state.books.isNotEmpty(), onStart = { viewModel.start(it, onOpenPost) })
                 }
             }
-            items(state.picks, key = { it.id }) { pick -> PickCard(pick, onClick = { onOpenPick(pick.id) }) }
             if (state.isLoaded) {
                 item(key = "library") {
                     Column(
                         Modifier.fillMaxWidth().padding(16.dp).padding(bottom = 16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        if (state.picks.isEmpty()) {
+                        if (state.mix.isEmpty()) {
                             Text(
-                                "You've read every passage here. New ones come tomorrow.",
+                                "You've read the whole library.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(bottom = 12.dp),
@@ -171,9 +195,9 @@ fun FeedScreen(
     }
 }
 
-/** A book's waiting part. It stays until it is read. */
+/** A book's waiting part. One of the reader's own stays until it is read or, with [onPutDown], put down. */
 @Composable
-internal fun BookCard(book: OpenBook, cover: String?, onClick: () -> Unit, onPutDown: () -> Unit) {
+internal fun BookCard(book: OpenBook, cover: String?, onClick: () -> Unit, onPutDown: (() -> Unit)?) {
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         if (cover != null) Painting(cover, "")
         Row(Modifier.padding(start = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -183,12 +207,14 @@ internal fun BookCard(book: OpenBook, cover: String?, onClick: () -> Unit, onPut
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.weight(1f),
             )
-            IconButton(onClick = onPutDown) {
-                Icon(
-                    Icons.Filled.Close,
-                    contentDescription = "Put down ${book.part.workTitle}",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            if (onPutDown != null) {
+                IconButton(onClick = onPutDown) {
+                    Icon(
+                        Icons.Filled.Close,
+                        contentDescription = "Put down ${book.part.workTitle}",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
         Text(book.part.title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 16.dp))

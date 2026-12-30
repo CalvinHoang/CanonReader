@@ -30,11 +30,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.canonreader.app.data.BooksRepository
 import com.canonreader.app.data.CanonRepository
 import com.canonreader.app.domain.Author
 import com.canonreader.app.domain.Work
 import com.canonreader.app.domain.readingMinutes
 import com.canonreader.app.ui.components.OverflowMenu
+import com.canonreader.app.ui.components.ReadingProgress
 import com.canonreader.app.ui.components.TitleRibbon
 import com.canonreader.app.ui.theme.CanonOnRibbon
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -49,10 +51,11 @@ import kotlin.math.roundToInt
 class AuthorViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val repository: CanonRepository,
+    private val books: BooksRepository,
 ) : ViewModel() {
     private val authorId: String = checkNotNull(savedStateHandle["authorId"])
 
-    data class UiState(val author: Author? = null, val works: List<Work> = emptyList())
+    data class UiState(val author: Author? = null, val works: List<Work> = emptyList(), val read: Map<String, Int> = emptyMap())
 
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
@@ -62,6 +65,7 @@ class AuthorViewModel @Inject constructor(
             _state.value = UiState(
                 author = runCatching { repository.author(authorId) }.getOrNull(),
                 works = runCatching { repository.works(authorId) }.getOrDefault(emptyList()),
+                read = runCatching { books.progress() }.getOrDefault(emptyMap()),
             )
         }
     }
@@ -105,6 +109,7 @@ fun AuthorScreen(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        ReadingProgress(state.works.sumOf { state.read[it.id] ?: 0 }, state.works.sumOf { it.postCount })
                     }
                 }
                 item(key = "works-header") {
@@ -116,7 +121,7 @@ fun AuthorScreen(
                 }
             }
             items(state.works, key = { it.id }) { work ->
-                WorkRow(work = work, onClick = { onOpenWork(work.id, work.title) })
+                WorkRow(work = work, read = state.read[work.id] ?: 0, onClick = { onOpenWork(work.id, work.title) })
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
         }
@@ -124,7 +129,7 @@ fun AuthorScreen(
 }
 
 @Composable
-private fun WorkRow(work: Work, onClick: () -> Unit) {
+private fun WorkRow(work: Work, read: Int, onClick: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -146,6 +151,7 @@ private fun WorkRow(work: Work, onClick: () -> Unit) {
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        ReadingProgress(read, work.postCount)
     }
 }
 

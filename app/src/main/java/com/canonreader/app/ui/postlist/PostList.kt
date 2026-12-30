@@ -32,6 +32,7 @@ import com.canonreader.app.ui.components.EmptyState
 import com.canonreader.app.ui.components.ErrorState
 import com.canonreader.app.ui.components.LoadingState
 import com.canonreader.app.ui.components.RefreshableBox
+import kotlin.math.roundToInt
 
 /**
  * Infinite-scrolling post list over a [Paginator.State]: renders rows, requests the
@@ -48,6 +49,8 @@ fun PostList(
     emptyMessage: String = "No posts yet.",
     endMessage: String = "That's everything published so far",
     showWork: Boolean = true,
+    /** How much of a post has been read: 0 is none, 1 all of it. */
+    progress: (Post) -> Float = { 0f },
     header: (LazyListScope.() -> Unit)? = null,
 ) {
     when {
@@ -64,7 +67,7 @@ fun PostList(
                 LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                     header?.invoke(this)
                     items(state.posts, key = { it.id }) { post ->
-                        PostRow(post = post, showWork = showWork, onClick = { onOpenPost(post.id) })
+                        PostRow(post = post, showWork = showWork, progress = progress(post), onClick = { onOpenPost(post.id) })
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
                     item(key = "footer") {
@@ -77,7 +80,7 @@ fun PostList(
 }
 
 @Composable
-fun PostRow(post: Post, onClick: () -> Unit, showWork: Boolean = true) {
+fun PostRow(post: Post, onClick: () -> Unit, showWork: Boolean = true, progress: Float = 0f) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -108,6 +111,13 @@ fun PostRow(post: Post, onClick: () -> Unit, showWork: Boolean = true) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        if (progress > 0f) {
+            Text(
+                text = if (progress >= 1f) "✓ Finished" else "${(progress * 100).roundToInt().coerceIn(1, 99)}% read",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
     }
 }
 

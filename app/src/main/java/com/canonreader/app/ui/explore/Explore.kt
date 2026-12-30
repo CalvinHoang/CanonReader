@@ -15,7 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Casino
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.HorizontalDivider
@@ -42,12 +42,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.canonreader.app.data.BooksRepository
 import com.canonreader.app.data.CanonRepository
+import com.canonreader.app.data.PicksRepository
 import com.canonreader.app.domain.Author
 import com.canonreader.app.domain.readingMinutes
 import com.canonreader.app.ui.components.OverflowMenu
+import com.canonreader.app.ui.components.ReadingProgress
 import com.canonreader.app.ui.components.TopRibbon
-import com.canonreader.app.ui.post.PostDeckHolder
 import com.canonreader.app.ui.theme.CanonOnRibbon
 import com.canonreader.app.ui.theme.Cinzel
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -60,23 +62,28 @@ import javax.inject.Inject
 @HiltViewModel
 class ExploreViewModel @Inject constructor(
     private val repository: CanonRepository,
-    private val deckHolder: PostDeckHolder,
+    private val books: BooksRepository,
+    private val picks: PicksRepository,
 ) : ViewModel() {
 
     private val _authors = MutableStateFlow<List<Author>>(emptyList())
     val authors: StateFlow<List<Author>> = _authors.asStateFlow()
 
+    /** How many parts of each author have been read. */
+    private val _read = MutableStateFlow<Map<String, Int>>(emptyMap())
+    val read: StateFlow<Map<String, Int>> = _read.asStateFlow()
+
     fun reload() {
-        viewModelScope.launch { _authors.value = runCatching { repository.authors() }.getOrDefault(emptyList()) }
+        viewModelScope.launch {
+            val authors = runCatching { repository.authors() }.getOrDefault(emptyList())
+            _authors.value = authors
+            val byWork = runCatching { books.progress() }.getOrDefault(emptyMap())
+            _read.value = authors.associate { author -> author.id to repository.works(author.id).sumOf { byWork[it.id] ?: 0 } }
+        }
     }
 
-    fun openRandom(onOpenPost: (Long) -> Unit) {
-        viewModelScope.launch {
-            repository.randomId()?.let { id ->
-                deckHolder.ids = listOf(id)
-                onOpenPost(id)
-            }
-        }
+    fun openPick(onOpenPick: (Long) -> Unit) {
+        viewModelScope.launch { picks.random()?.let { onOpenPick(it.id) } }
     }
 }
 
@@ -84,13 +91,14 @@ class ExploreViewModel @Inject constructor(
 fun ExploreScreen(
     onSearch: (String) -> Unit,
     onOpenAuthor: (String) -> Unit,
-    onOpenPost: (Long) -> Unit,
+    onOpenPick: (Long) -> Unit,
     onOpenSaved: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenAbout: () -> Unit,
     viewModel: ExploreViewModel = hiltViewModel(),
 ) {
     val authors by viewModel.authors.collectAsStateWithLifecycle()
+    val read by viewModel.read.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.reload() }
 
     Scaffold(
@@ -121,12 +129,12 @@ fun ExploreScreen(
             modifier = Modifier.padding(innerPadding).fillMaxSize(),
         ) {
             item(key = "search") { SearchField(onSearch = onSearch) }
-            item(key = "random") {
+            item(key = "passage") {
                 Row(Modifier.padding(horizontal = 16.dp)) {
                     AssistChip(
-                        onClick = { viewModel.openRandom(onOpenPost) },
-                        label = { Text("Surprise me") },
-                        leadingIcon = { Icon(Icons.Filled.Casino, contentDescription = null) },
+                        onClick = { viewModel.openPick(onOpenPick) },
+                        label = { Text("A famous passage") },
+                        leadingIcon = { Icon(Icons.Filled.Palette, contentDescription = null) },
                     )
                 }
             }
@@ -138,7 +146,7 @@ fun ExploreScreen(
                 )
             }
             items(authors, key = { it.id }) { author ->
-                AuthorRow(author = author, onClick = { onOpenAuthor(author.id) })
+                AuthorRow(author = author, read = read[author.id] ?: 0, onClick = { onOpenAuthor(author.id) })
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
         }
@@ -167,7 +175,7 @@ private fun SearchField(onSearch: (String) -> Unit) {
 }
 
 @Composable
-private fun AuthorRow(author: Author, onClick: () -> Unit) {
+private fun AuthorRow(author: Author, read: Int, onClick: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -190,5 +198,6 @@ private fun AuthorRow(author: Author, onClick: () -> Unit) {
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        ReadingProgress(read, author.postCount)
     }
 }

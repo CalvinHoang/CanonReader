@@ -19,41 +19,33 @@ data class FrontRow(
     val isRead: Boolean = false,
 )
 
-/** The books on the go in turn order, then the passages. */
+/** The books on the go in turn order, then a set of books at random. */
 @Singleton
 class FrontPage @Inject constructor(
     private val books: BooksRepository,
     private val picks: PicksRepository,
+    private val mix: MixRepository,
 ) {
     suspend fun rows(): List<FrontRow> {
         val open = books.open()
         val bookRows = open.mapIndexed { index, book ->
-            FrontRow(
-                id = book.part.id,
-                title = book.part.title,
-                excerpt = book.teaser(),
-                author = book.part.authorName,
-                source = book.label(),
-                minutes = book.minutesLeft(),
-                section = if (open.size == 1) "Your book" else "Your books",
-                image = if (index == 0) cover(book.part.workId).orEmpty() else "",
-            )
+            row(book, if (open.size == 1) "Your book" else "Your books", if (index == 0) cover(book.part.workId).orEmpty() else "")
         }
-        val pickRows = picks.outWithState().map { (pick, isRead) ->
-            FrontRow(
-                id = pick.id,
-                title = pick.hook,
-                excerpt = "",
-                author = pick.authorName,
-                source = pick.workTitle,
-                minutes = readingMinutes(pick.words),
-                section = if (open.isEmpty()) "" else "Passages",
-                image = pick.image,
-                isRead = isRead,
-            )
-        }
-        return bookRows + pickRows
+        val mixRows = mix.out().map { row(it.book, "Today", cover(it.book.part.workId).orEmpty(), it.isRead) }
+        return bookRows + mixRows
     }
+
+    private fun row(book: OpenBook, section: String, image: String = "", isRead: Boolean = false) = FrontRow(
+        id = book.part.id,
+        title = book.part.title,
+        excerpt = book.teaser(),
+        author = book.part.authorName,
+        source = book.label(),
+        minutes = book.minutesLeft(),
+        section = section,
+        image = image,
+        isRead = isRead,
+    )
 
     /** The painting of a passage from the same work, if there is one. */
     suspend fun cover(workId: String): String? = picks.all().firstOrNull { it.workId == workId }?.image

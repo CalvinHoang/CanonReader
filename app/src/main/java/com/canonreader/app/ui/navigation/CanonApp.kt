@@ -252,7 +252,6 @@ private fun HomeTabs(
         ) { page ->
             when (bottomTabs[page].route) {
                 Routes.FEED -> FeedScreen(
-                    onOpenPick = onOpenPick,
                     onOpenPost = onOpenPost,
                     onOpenLibrary = { scope.launch { pagerState.animateScrollToPage(1) } },
                     onOpenSaved = showSavedTab,
@@ -262,7 +261,7 @@ private fun HomeTabs(
                 Routes.EXPLORE -> ExploreScreen(
                     onSearch = onSearch,
                     onOpenAuthor = onOpenAuthor,
-                    onOpenPost = onOpenPost,
+                    onOpenPick = onOpenPick,
                     onOpenSaved = showSavedTab,
                     onOpenSettings = onOpenSettings,
                     onOpenAbout = onOpenAbout,

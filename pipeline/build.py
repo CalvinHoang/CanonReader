@@ -753,6 +753,7 @@ def build_work(reader, author, work_id, work_title, units, is_sonnets=False, is_
             last_name = group[-1].path[-1][1].name().lstrip("§")
             parent_line = section_line(work_title, first.path[:-1])
             sec = " · ".join(x for x in (parent_line, f"{first_name}–{last_name}") if x)
+            plains = without_marks(plains, notes)
             title = opening_words([p for p in plains if p])
             html_body = "".join(blocks) + notes_block(notes)
             posts.append(Post(author, work_id, work_title, title, sec, html_body,
@@ -772,6 +773,7 @@ def build_work(reader, author, work_id, work_title, units, is_sonnets=False, is_
             note_refs = [(n, r) for n, r in u.notes if f"[{n}]" in piece_text]
             part_tag = f"Part {k + 1} of {len(pieces)}" if len(pieces) > 1 else ""
             sec = " · ".join(x for x in (base_line, part_tag) if x)
+            plains = without_marks(plains, note_refs)
             title = make_title(work_title, u, plains, k, len(pieces), is_scene, is_sonnets, is_plato)
             posts.append(Post(author, work_id, work_title, title, sec,
                               "".join(blocks) + notes_block(note_refs),
@@ -807,6 +809,12 @@ def first_line(blocks):
         if line:
             return line.strip("\u2003 ").rstrip(",;:")
     return ""
+
+
+def without_marks(plains, notes):
+    """The text without its footnote numbers, for titles and excerpts, where they would run into the words."""
+    marks = "|".join(str(n) for n, _ in notes)
+    return [re.sub(rf"(?<=[^\s\d£$])(?:{marks})(?!\d)", "", p) for p in plains] if marks else plains
 
 
 def make_excerpt(plains, limit=240):

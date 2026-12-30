@@ -15,6 +15,9 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import com.canonreader.app.data.BooksRepository
+import com.canonreader.app.data.CanonDatabase
+import com.canonreader.app.data.CanonRepository
 import com.canonreader.app.data.PicksRepository
 import com.canonreader.app.domain.Post
 import com.canonreader.app.ui.post.lastLines
@@ -41,6 +44,7 @@ class BooksFlowTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val books = (context as CanonApplication).bookStore.get()
+    private val reads = (context as CanonApplication).readStore.get()
     private val frontPage = widgetEntryPoint(context).frontPage()
 
     private fun intent(id: Long? = null) = Intent(context, MainActivity::class.java)
@@ -90,6 +94,7 @@ class BooksFlowTest {
         assertEquals(listOf("Apology, part 1 of 8", "Crito, part 1 of 4"), before.take(2).map { it.source })
         assertEquals("Your books", before[0].section)
         assertEquals(6, before.size)
+        assertEquals(List(4) { "Today" }, before.subList(2, 6).map { it.section })
 
         ActivityScenario.launch<MainActivity>(intent(before[0].id)).use {
             waitFor { shows("Part 1 of 8") }
@@ -100,6 +105,57 @@ class BooksFlowTest {
         }
         val after = frontPage.rows()
         assertEquals(listOf("Crito, part 1 of 4", "Apology, part 2 of 8"), after.take(2).map { it.source })
+    }
+
+    @Test
+    fun todaysBooksOpenAtTheFirstUnreadPart(): Unit = runBlocking {
+        val today = frontPage.rows().filter { it.section == "Today" }
+        assertEquals(4, today.map { it.author }.distinct().size)
+        assertTrue(today.all { it.source.substringAfterLast(", ", "").let { s -> s.isEmpty() || s.startsWith("part 1 of ") } })
+        assertEquals("changed within the day", today, frontPage.rows().filter { it.section == "Today" })
+
+        ActivityScenario.launch<MainActivity>(intent()).use { waitFor { shows(today[0].source) } }
+        reads.markRead(today[0].id)
+        assertEquals("the rest wait, and the finished one is ticked", today.drop(1) + today[0].copy(isRead = true), frontPage.rows())
+        today.drop(1).forEach { reads.markRead(it.id) }
+        val more = frontPage.rows()
+        assertEquals(4, more.size)
+        assertTrue("four more at once", more.none { it.isRead || it.id in today.map { old -> old.id } })
+
+        ActivityScenario.launch<MainActivity>(intent()).use {
+            waitFor { shows(more[0].source) }
+            compose.onNodeWithContentDescription("Shuffle").performClick()
+            waitFor { !shows(more[0].source) }
+        }
+        assertTrue("shuffled", frontPage.rows().none { it.source in more.map { old -> old.source } })
+    }
+
+    @Test
+    fun theLotteryCanBeLimitedToAFewBooks(): Unit = runBlocking {
+        val mix = (context as CanonApplication).mix.get()
+        mix.setSize(8)
+        val pool = mix.pool()
+        assertEquals(8, pool.map { it.workId }.distinct().size)
+        repeat(5) {
+            assertTrue(mix.out().all { out -> out.book.book.workId in pool.map { it.workId } })
+            mix.shuffle()
+        }
+        mix.swap(pool[0].workId)
+        assertEquals(pool.drop(1), mix.pool().drop(1))
+        assertTrue(mix.out().none { it.book.book.workId == pool[0].workId })
+
+        mix.setSize(4)
+        val four = mix.pool().map { it.workId }.toSet()
+        assertEquals(four, mix.out().map { it.book.book.workId }.toSet())
+        mix.out().forEach { reads.markRead(it.book.part.id) }
+        assertTrue("each moves on a part", mix.out().filter { it.book.parts > 1 }.count { it.book.part.workSeq == 1 } >= 3)
+    }
+
+    @Test
+    fun aBookCarriesOnFromPartsReadElsewhere(): Unit = runBlocking {
+        val canon = CanonRepository(CanonDatabase(context))
+        canon.partIds().getValue("essays-montaigne").take(50).forEach(reads::markRead)
+        assertEquals(50, BooksRepository(books, canon, reads).offer("essays-montaigne")?.nextPart)
     }
 
     @Test

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Canon pipeline: Standard Ebooks sources -> blog-sized posts -> SQLite asset.
+Canon pipeline: Standard Ebooks and Project Gutenberg sources -> blog-sized posts -> SQLite asset.
 
 The author's words are never edited. The pipeline only:
   * chooses where to cut (at the author's own section / speech / paragraph boundaries),
@@ -8,11 +8,12 @@ The author's words are never edited. The pipeline only:
   * adds packaging: a title (the original heading, or the passage's own opening words),
     a source line (work / chapter / part), speaker labels for dialogue, and notes.
 
-Run:  ./fetch_sources.sh          (clones the Standard Ebooks sources into pipeline/se)
+Run:  ./fetch_sources.sh          (clones the sources into pipeline/se and pipeline/pg)
       python3 build.py            (writes out/canon.db, out/report.txt and the app asset)
       python3 verify.py           (checks every work word for word against the source)
 """
 import gzip
+import hashlib
 import html
 import json
 import shutil
@@ -45,14 +46,33 @@ GROUP_TO = 320             # ...until a group reaches roughly this many words
 # ---------------------------------------------------------------------------
 
 AUTHORS = [
-    # id, display name, lifespan, one-line note (shown on the author page)
+    # id, display name, lifespan, one-line note (shown on the author page), in order of birth
+    ("homer", "Homer", "c. 8th century BC", "The Iliad and the Odyssey, in William Cullen Bryant’s blank verse."),
+    ("sophocles", "Sophocles", "c. 496–406 BC", "The seven surviving plays, in Francis Storr’s translation."),
     ("plato", "Plato", "c. 428–348 BC", "Dialogues, in Benjamin Jowett’s translation."),
+    ("virgil", "Virgil", "70–19 BC", "The Aeneid, in John Dryden’s translation."),
+    ("dante", "Dante Alighieri", "1265–1321", "The Divine Comedy, in Longfellow’s translation."),
+    ("montaigne", "Michel de Montaigne", "1533–1592", "The complete Essays, in Charles Cotton’s translation."),
+    ("bacon", "Francis Bacon", "1561–1626", "The Essays."),
+    ("marlowe", "Christopher Marlowe", "1564–1593", "Doctor Faustus."),
     ("shakespeare", "William Shakespeare", "1564–1616", "The plays, sonnets and poems."),
-    ("hume", "David Hume", "1711–1776", "The Treatise and the first Enquiry."),
-    ("mill", "John Stuart Mill", "1806–1873", "On Liberty, The Subjection of Women and the Autobiography."),
+    ("milton", "John Milton", "1608–1674", "Paradise Lost."),
+    ("hume", "David Hume", "1711–1776", "The Treatise, both Enquiries, essays and the Dialogues."),
+    ("goethe", "Johann Wolfgang von Goethe", "1749–1832", "Faust, Part One, in Bayard Taylor’s translation."),
+    ("schopenhauer", "Arthur Schopenhauer", "1788–1860", "The essays, in T. Bailey Saunders’s translation."),
+    ("emerson", "Ralph Waldo Emerson", "1803–1882", "The Essays, both series."),
+    ("mill", "John Stuart Mill", "1806–1873", "On Liberty, Utilitarianism, The Subjection of Women and the Autobiography."),
     ("james", "William James", "1842–1910", "Varieties, Pragmatism and A Pluralistic Universe."),
-    ("nietzsche", "Friedrich Nietzsche", "1844–1900", "Zarathustra, Beyond Good and Evil and the Genealogy."),
+    ("nietzsche", "Friedrich Nietzsche", "1844–1900", "From The Birth of Tragedy to The Antichrist."),
 ]
+
+# Posts already in people's hands. A post's id is its place in the feed, and saved posts and
+# reading history are kept by id, so these rows are carried over from the shipped database
+# untouched and new works go after them. (Rebuilding them would also move them: Standard
+# Ebooks corrects its texts.) After releasing a batch, raise the count and hash to cover it
+# and move its works' entries to a new batch in the same way.
+FROZEN_POSTS = 2498
+FROZEN_SHA256 = "778a9dedc664a9a07db52e3bda7f629f23a4db850fc87f7c41ea56b4f3a8b72b"
 
 # Plato: a sensible reading order (trial and death first, then early, middle, late).
 PLATO_ORDER = [
@@ -111,6 +131,13 @@ SKIP_IDS = {"editors-note"}
 # Sections written by editors rather than the author, per repo
 SKIP_REPO_IDS = {
     "john-stuart-mill_on-liberty": {"introduction"},   # W. L. Courtney's 1901 introduction
+    # Longfellow's own sonnets before each part
+    "dante-alighieri_the-divine-comedy_henry-wadsworth-longfellow":
+        {"inferno-preface", "purgatorio-preface", "paradiso-preface"},
+    "homer_the-iliad_william-cullen-bryant": {"preface"},      # Bryant's own prefaces
+    "homer_the-odyssey_william-cullen-bryant": {"preface"},
+    **{f"sophocles_{w}_francis-storr": {"introduction"} for w in (   # the translator's arguments
+        "ajax", "antigone", "electra", "oedipus-at-colonus", "oedipus-rex", "philoctetes", "the-trachiniae")},
 }
 
 BLOCK_TAGS = {"p", "blockquote", "table", "ul", "ol", "hr", "div", "figure", "pre", "dl"}
@@ -198,6 +225,14 @@ class Heading:
         return True
 
 
+def heading_text(el):
+    """A heading without its note marks."""
+    if not any("noteref" in types(a) for a in el.iter(X + "a")):
+        return text_of(el)
+    marks = {text for a in el.iter(X + "a") if "noteref" in types(a) for text in a.itertext()}
+    return " ".join("".join(t for t in el.itertext() if t not in marks).split())
+
+
 def parse_heading(section):
     """Read the heading of a section/article from its first heading-like child."""
     h = Heading()
@@ -214,7 +249,7 @@ def parse_heading(section):
         if not isinstance(el.tag, str):
             continue
         t = types(el)
-        txt = text_of(el)
+        txt = heading_text(el)
         if "se:label" in t and not h.label:
             h.label = txt
         elif ("z3998:ordinal" in t or "z3998:roman" in t) and not h.ordinal and el is not head:
@@ -226,7 +261,7 @@ def parse_heading(section):
     ht = types(head)
     if not (h.label or h.ordinal or h.title):
         # A bare heading: <h3>63</h3>, <h2>Crito</h2>, <h3 epub:type="z3998:ordinal">1</h3>
-        txt = text_of(head)
+        txt = heading_text(head)
         if "z3998:ordinal" in ht or re.fullmatch(r"[0-9]+[A-Za-z]?|[IVXLCDM]+", txt):
             h.ordinal = txt
         else:
@@ -794,6 +829,7 @@ def repo_title(repo):
 
 
 def collect():
+    """The first release's works (now frozen; kept so verify.py --first can check them)."""
     works = []   # dicts: id, author, title, year, translator, posts
 
     # --- single-work repos -----------------------------------------------------------------
@@ -895,11 +931,75 @@ def collect():
 # ---------------------------------------------------------------------------
 
 
+def added_works():
+    """The works in catalogue.py, cut into posts."""
+    import catalogue
+    import gutenberg
+    works = []
+    for repo, author, wid, title, year, translator in catalogue.SE_BOOKS:
+        reader = RepoReader(repo)
+        posts = build_work(reader, author, wid, title, join_arguments(reader.units()))
+        works.append(dict(id=wid, author=author, title=title, year=year, translator=translator, posts=posts, repo=repo))
+    for b in catalogue.PG_BOOKS:
+        reader = (gutenberg.TextReader(b["number"]) if b.get("text")
+                  else gutenberg.HtmlReader(b["number"], b.get("inline_notes", False), b.get("slips", ()),
+                                             b.get("restore", False)))
+        posts = build_work(reader, b["author"], b["id"], b["title"], gutenberg.units(reader, b, Unit, count_words))
+        works.append(dict(id=b["id"], author=b["author"], title=b["title"], year=b["year"],
+                          translator=b["translator"], posts=posts, repo=f"gutenberg {b['number']}"))
+    return works
+
+
+def join_arguments(units):
+    """Paradise Lost: the prose argument opens the book's first post instead of being one."""
+    held = None
+    for u in units:
+        if u.path[-1][0].startswith("argument-"):
+            held = u
+            continue
+        if held:
+            u.blocks[:0] = [re.sub(r"^<p>(.*)</p>$", r"<p><i>\1</i></p>", b, flags=re.S) for b in held.blocks] + ["<hr/>"]
+            # no plain text, so that the title and teaser come from the poem
+            u.plain[:0], u.words[:0], u.notes[:0] = [""] * (len(held.plain) + 1), held.words + [0], held.notes
+            held = None
+        yield u
+
+
+def frozen_sha(rows):
+    h = hashlib.sha256()
+    for row in rows:
+        h.update(json.dumps(row, ensure_ascii=False).encode())
+    return h.hexdigest()
+
+
+def frozen(path):
+    """The posts and works of earlier releases, exactly as shipped."""
+    db = sqlite3.connect(path)
+    rows = db.execute("SELECT id, author_id, work_id, work_seq, title, section, excerpt, html, words "
+                      "FROM posts WHERE id < ? ORDER BY id", (FROZEN_POSTS,)).fetchall()
+    assert len(rows) == FROZEN_POSTS and frozen_sha(rows) == FROZEN_SHA256, "the shipped posts have changed"
+    feed = [Post(a, w, "", t, s, h, e, n, n, q) for _, a, w, q, t, s, e, h, n in rows]
+    by_work = {}
+    for p in feed:
+        by_work.setdefault(p.work, []).append(p)
+    works = []
+    for wid, author, title, year, translator in db.execute(
+            "SELECT id, author_id, title, year, translator FROM works ORDER BY sort"):
+        if wid in by_work:
+            for p in by_work[wid]:
+                p.work_title = title
+            works.append(dict(id=wid, author=author, title=title, year=year, translator=translator, posts=by_work[wid]))
+    db.close()
+    return works, feed
+
+
 def interleave(works):
     queues = {}
     for a, *_ in AUTHORS:
         ws = [w for w in works if w["author"] == a]
-        ws.sort(key=lambda w: w["year"])
+        if not ws:
+            continue
+        ws.sort(key=lambda w: w["year"] or 0)
         queues[a] = [p for w in ws for p in w["posts"]]
     totals = {a: sum(p.words for p in q) or 1 for a, q in queues.items()}
     done = {a: 0 for a in queues}
@@ -955,7 +1055,7 @@ def write_db(works, feed, path):
                    (aid, name, years, note, sort, len(aposts), sum(p.words for p in aposts)))
     for sort, w in enumerate(works):
         db.execute("INSERT INTO works VALUES (?,?,?,?,?,?,?,?)",
-                   (w["id"], w["author"], w["title"], w["year"] if w["author"] != "plato" else None,
+                   (w["id"], w["author"], w["title"], w["year"],
                     w["translator"], sort, len(w["posts"]), sum(p.words for p in w["posts"])))
     for p in feed:
         p.html = re.sub(r"\s*<br/>\s*", "<br/>", p.html)
@@ -977,11 +1077,18 @@ def write_db(works, feed, path):
 
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
-    works = collect()
+    shipped = os.path.join(OUT_DIR, "shipped.db")
+    with gzip.open(APP_ASSET, "rb") as src, open(shipped, "wb") as dst:
+        shutil.copyfileobj(src, dst)
+    old_works, old_feed = frozen(shipped)
+    new_works = added_works()
+    # library order: by author, each author's works by date (stable, so undated ones keep their order)
+    rank = {a: n for n, (a, *_) in enumerate(AUTHORS)}
+    works = sorted(old_works + new_works, key=lambda w: (rank[w["author"]], w["year"] or 0))
     # dedupe work ids (Plato and Shakespeare ids are distinct already)
     ids = [w["id"] for w in works]
     assert len(ids) == len(set(ids)), "duplicate work ids"
-    feed = interleave(works)
+    feed = old_feed + interleave(new_works)
     write_db(works, feed, os.path.join(OUT_DIR, "canon.db"))
 
     lines = []
@@ -1007,4 +1114,5 @@ def main():
 
 
 if __name__ == "__main__":
+    sys.modules.setdefault("build", sys.modules["__main__"])   # catalogue.py imports from here
     main()

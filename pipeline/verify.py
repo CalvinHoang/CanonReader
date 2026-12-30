@@ -7,16 +7,23 @@ For every work, the author's words are read straight from the Standard Ebooks XH
 order, with the words of that work's posts laid end to end. Headings, the notes the
 pipeline appends, and the few labels it inserts are excluded from both sides.
 """
+import glob
 import html
 import os
 import re
 import sqlite3
+import subprocess
 import sys
+import tempfile
+import unicodedata
+from concurrent.futures import ProcessPoolExecutor
 
 from lxml import etree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build  # noqa: E402
+import catalogue  # noqa: E402
+import gutenberg  # noqa: E402
 
 X, E = build.X, build.EPUB_TYPE
 WORD = re.compile(r"[\w’'-]+", re.UNICODE)
@@ -138,7 +145,141 @@ def compare(label, src, got):
     return False
 
 
+# ---------------------------------------------------------------------------
+# Project Gutenberg books: checked against the plain-text edition, a separate file from the
+# HTML that gutenberg.py reads. The plain text has the notes and headings mixed in, so every
+# run of words it has and the posts lack must turn up in that work's notes or headings.
+# ---------------------------------------------------------------------------
+
+LOOSE = re.compile(r"[^\W_]+", re.UNICODE)
+
+
+def loose(s):
+    s = unicodedata.normalize("NFKD", s.replace("æ", "ae").replace("Æ", "Ae").replace("œ", "oe").replace("Œ", "Oe"))
+    return LOOSE.findall("".join(c for c in s if not unicodedata.combining(c)).lower())
+
+
+def plain_text(number):
+    d = glob.glob(os.path.join(gutenberg.PG_DIR, f"*_{number}"))[0]
+    for name, enc in ((f"{number}-0.txt", "utf-8"), (f"{number}-8.txt", "cp1252"), (f"{number}.txt", "cp1252")):
+        path = os.path.join(d, name)
+        if os.path.exists(path):
+            s = open(path, encoding=enc, errors="replace").read()
+            s = re.split(r"START OF (?:THE|THIS) PROJECT GUTENBERG", s, maxsplit=1)[-1]
+            s = re.split(r"\*\*\* ?END OF", s)[0]
+            # Gutenberg's own lists of quotations and contents between the volumes of Montaigne
+            s = re.sub(r"ETEXT EDITOR.S BOOKMARKS:.*?(?=\n(?:BOOK THE|CHAPTER) |\Z)", " ", s, flags=re.S)
+            s = re.sub(r"End of (?:the )?Project Gutenberg.*", " ", s, flags=re.S | re.I).replace("[Illustration]", " ")
+            return re.sub(r"\[(?:Pg|pg|Page) ?[\w ]+\]|\{\w+\}", " ", s)
+    raise FileNotFoundError(number)
+
+
+def check_gutenberg(wid):
+    book = next(b for b in catalogue.PG_BOOKS if b["id"] == wid)
+    db = sqlite3.connect(os.path.join(build.OUT_DIR, "canon.db"))
+    got, aside = [], []
+    for h, title, section in db.execute("SELECT html, title, section FROM posts WHERE work_id=? ORDER BY work_seq", (wid,)):
+        body, _, notes = h.partition("<hr/><h4>Notes</h4>")
+        aside += loose(html.unescape(re.sub(r"<[^>]+>", " ", re.sub(r"\[\d+\]", " ", notes)))) + loose(section) + loose(title)
+        body = re.sub(r"<h4>.*?</h4>", " ", body)
+        got += loose(html.unescape(re.sub(r"</?[ib]>", "", re.sub(r"<(?:p|br/|/p|blockquote|/blockquote|hr/)>", " ", re.sub(r"\[\d+\]", " ", body)))))
+    src = loose(plain_text(book["number"]))
+    # start where the posts start; diff loses its way in long front matter
+    text = " ".join(src)
+    at, k = next((at, k) for k in range(60) if (at := text.rfind(" ".join(got[k:k + 9]))) > 0)
+    src = src[max(0, text[:at].count(" ") - k - 3):]
+    with tempfile.TemporaryDirectory() as t:
+        for name, words in (("src", src), ("got", got)):
+            with open(os.path.join(t, name), "w") as f:
+                f.write("\n".join(words) + "\n")
+        out = subprocess.run(["diff", "-d", os.path.join(t, "src"), os.path.join(t, "got")], capture_output=True, text=True).stdout
+    known = set(zip(aside, aside[1:]))
+    added, missing, run, extra, first = [], [], [], [], True
+
+    def settle():
+        nonlocal run, extra
+        if "".join(run) != "".join(extra):
+            if extra:
+                added.append((" ".join(extra), " ".join(run)))
+            elif len([w for w in run if w != "footnote" and not w.isdigit()]) > 2:
+                hits = sum(p in known for p in zip(run, run[1:]))
+                if hits < 0.5 * (len(run) - 1):
+                    missing.append(" ".join(run))
+        run, extra = [], []
+
+    for line in out.split("\n"):
+        if re.match(r"\d", line):
+            settle()
+        elif line.startswith("< "):
+            run.append(line[2:])
+        elif line.startswith("> "):
+            extra.append(line[2:])
+    settle()
+    return wid, len(got), added, missing
+
+
+def report_gutenberg(result):
+    wid, n, added, missing = result
+    allowed = EXPECTED.get(wid, (0, 0))
+    ok = len(added) <= allowed[0] and len(missing) <= allowed[1]
+    print(f"{'OK   ' if ok else 'DIFF '} {wid}: {n:,} words; {len(added)} runs differ from the plain text, "
+          f"{len(missing)} runs in it are left out")
+    if not ok or "-v" in sys.argv:
+        for a, m in added[:40]:
+            print(f"      posts: {a[:90]!r}  text: {m[:90]!r}")
+        for m in missing[:40]:
+            print(f"      left out ({len(m.split())} words): {m[:130]!r}")
+    return ok
+
+
+# Differences looked at by hand and accepted: (runs that differ, runs left out)
+EXPECTED = {
+    # slips in the plain text ("atheisim", "refusc", "raemoria"); a gloss the HTML hasn’t got, and an
+    # editor’s remark that the two editions place differently
+    "essays-montaigne": (3, 2),
+    # the rest of the appendix (a doubtful essay) and Wisdom of the Ancients
+    "essays-bacon": (0, 1),
+    "essays-moral-and-political": (1, 0),     # "thiss"
+    "political-discourses": (0, 1),           # three essays that are elsewhere in the library
+    "faust": (1, 8),                          # a dropped "I"; captions and scene headings
+    # headings, and notes that only give a reference
+    "the-wisdom-of-life": (0, 5),
+    "counsels-and-maxims": (0, 5),
+    "religion-a-dialogue": (0, 1),
+    "the-art-of-controversy": (0, 1),
+    "on-human-nature": (0, 1),
+    "the-birth-of-tragedy": (1, 2),           # a dropped "he"; the title, and an appendix of later notes
+    "thoughts-out-of-season": (0, 1),         # the transcriber's note
+    "human-all-too-human": (1, 0),            # "ithemselves"
+    "human-all-too-human-ii": (1, 0),         # "mis deeds 117"
+    "the-antichrist": (0, 1),                 # the byline
+}
+
+
+def check_added_se(entry):
+    repo, _, wid, *_ = entry
+    db = sqlite3.connect(os.path.join(build.OUT_DIR, "canon.db"))
+    return wid, source_words(repo), post_words(db, wid)
+
+
 def main():
+    if "--first" in sys.argv:
+        return first_release()
+    path = os.path.join(build.OUT_DIR, "canon.db")
+    build.frozen(path)
+    print(f"OK    posts 0 to {build.FROZEN_POSTS - 1} are exactly as first shipped")
+    ok = True
+    with ProcessPoolExecutor() as pool:
+        for r in pool.map(check_added_se, catalogue.SE_BOOKS):
+            ok &= compare(*r)
+        for r in pool.map(check_gutenberg, [b["id"] for b in catalogue.PG_BOOKS]):
+            ok &= report_gutenberg(r)
+    print("ALL ACCOUNTED FOR" if ok else "SOME DIFFERENCES")
+    return 0 if ok else 1
+
+
+def first_release():
+    """The frozen works against today's Standard Ebooks texts, which have had corrections since."""
     db = sqlite3.connect(os.path.join(build.OUT_DIR, "canon.db"))
     ok = True
     for repo, _, wid, _, _ in build.SINGLE_WORK_REPOS:

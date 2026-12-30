@@ -53,3 +53,4 @@ app/release/
 pipeline/se/
 pipeline/out/
 pipeline/__pycache__/
+pipeline/pg/

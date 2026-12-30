@@ -2,11 +2,11 @@
 
 # Canon
 
-**Plato, Shakespeare, Hume, Mill, William James and Nietzsche, a passage at a time.**
+**Homer to Nietzsche, a passage at a time.**
 
 </div>
 
-Canon is an Android app built from [Marginal Reader](https://github.com/CalvinHoang/MarginalReader). It keeps Marginal Reader's reading experience (native post typography, swipe between posts, explore, saved, dark mode), but the posts are passages from six authors' works rather than a website's feed.
+Canon is an Android app built from [Marginal Reader](https://github.com/CalvinHoang/MarginalReader). It keeps Marginal Reader's reading experience (native post typography, swipe between posts, explore, saved, dark mode), but the posts are passages from seventeen authors' works rather than a website's feed.
 
 ## The front page
 
@@ -17,9 +17,9 @@ Canon is an Android app built from [Marginal Reader](https://github.com/CalvinHo
 - An unfinished part opens where you stopped. After a week away it opens a few lines earlier, or, at the start of a part, with the last lines of the one before.
 - Start a book from its page in the library, from a passage, or from the short ones the front page suggests. Putting one down keeps its place.
 
-Below them are four **passages** from a list of 30, each self-contained (most take one to three minutes), with a painting and a line from the text as its headline. One you finish is replaced the next day, and one you ignore for three days gives way to another.
+Below them are four **passages** from a list of 48, each self-contained (most take one to three minutes), with a painting and a line from the text as its headline. One you finish is replaced the next day, and one you ignore for three days gives way to another.
 
-`pipeline/picks.py` holds the list. It cuts each passage out of `canon.db`, stops if a boundary or headline isn't in the text word for word, and fetches the paintings from The Met's Open Access collection (public domain). To add picks, append to the list, because a pick's id is its position:
+`pipeline/picks.py` holds the list. It cuts each passage out of `canon.db`, stops if a boundary or headline isn't in the text word for word, and fetches the paintings from The Met's and the Art Institute of Chicago's open-access collections (public domain). To add picks, append to the list, because a pick's id is its position:
 
 ```bash
 pip install pillow
@@ -36,21 +36,32 @@ Everything else is under **Explore**: every author, every work in reading order,
 
 | Author | Works | Posts | Words |
 |---|---|---|---|
-| Plato | 28 dialogues (Jowett) | 506 | 693k |
-| William Shakespeare | 39 plays, the Sonnets and 5 other poems | 1,131 | 970k |
-| David Hume | *A Treatise of Human Nature*, *An Enquiry Concerning Human Understanding* | 222 | 263k |
-| John Stuart Mill | *On Liberty*, *The Subjection of Women*, *Autobiography* | 131 | 168k |
-| William James | *The Varieties of Religious Experience*, *Pragmatism*, *A Pluralistic Universe* | 221 | 274k |
-| Friedrich Nietzsche | *Thus Spake Zarathustra* (Common), *Beyond Good and Evil* (Zimmern), *The Genealogy of Morals* (Samuel) | 405 | 206k |
-| **Total** | | **2,498** | **2.57M** |
+| Homer | The *Iliad* and the *Odyssey* (Bryant) | 192 | 267k |
+| Sophocles | All 7 surviving plays (Storr) | 53 | 81k |
+| Plato | 28 dialogues (Jowett) | 466 | 693k |
+| Virgil | The *Aeneid* (Dryden) | 75 | 106k |
+| Dante Alighieri | *The Divine Comedy* (Longfellow) | 100 | 113k |
+| Michel de Montaigne | *Essays*, complete (Cotton) | 348 | 479k |
+| Francis Bacon | *Essays* | 63 | 52k |
+| Christopher Marlowe | *Doctor Faustus* | 17 | 12k |
+| William Shakespeare | 39 plays, the Sonnets and 5 other poems | 1,096 | 971k |
+| John Milton | *Paradise Lost* | 59 | 82k |
+| David Hume | *A Treatise of Human Nature*, both *Enquiries*, *Dialogues Concerning Natural Religion*, 13 of the *Essays, Moral and Political*, *Political Discourses* | 336 | 447k |
+| Johann Wolfgang von Goethe | *Faust*, Part One (Taylor) | 32 | 33k |
+| Arthur Schopenhauer | 7 volumes of essays from *Parerga and Paralipomena* (Saunders) | 226 | 230k |
+| Ralph Waldo Emerson | *Essays*, both series | 94 | 131k |
+| John Stuart Mill | *On Liberty*, *Utilitarianism*, *The Subjection of Women*, *Autobiography* | 141 | 191k |
+| William James | *The Varieties of Religious Experience*, *Pragmatism*, *A Pluralistic Universe* | 204 | 274k |
+| Friedrich Nietzsche | *The Birth of Tragedy* (Haussmann), *Thoughts Out of Season*, Part II (Collins), *Human, All Too Human* (Zimmern; Part II, Cohn), *The Dawn of Day* (Kennedy), *The Gay Science* and *Thus Spake Zarathustra* (Common), *Beyond Good and Evil* (Zimmern), *The Genealogy of Morals* (Samuel), *The Antichrist* (Mencken) | 2,124 | 688k |
+| **Total** | **120 works** | **5,626** | **4.85M** |
 
-All texts are the [Standard Ebooks](https://standardebooks.org) editions, which are in the public domain.
+Most texts are the [Standard Ebooks](https://standardebooks.org) editions. Those Standard Ebooks hasn't produced come from [Project Gutenberg](https://www.gutenberg.org): Montaigne, Bacon, Goethe, Schopenhauer, *Utilitarianism*, Hume's *Dialogues* and essays, and every Nietzsche except *Zarathustra*, *Beyond Good and Evil* and *The Genealogy of Morals*. All are in the public domain in the United States. Elsewhere it can depend on when the translator died.
 
-**Not yet included.** Standard Ebooks hasn't produced these yet, so they aren't in the app: Hume's *Essays*, *Enquiry Concerning the Principles of Morals*, *Dialogues Concerning Natural Religion* and *History of England*; Mill's *Utilitarianism*, *Considerations on Representative Government*, *System of Logic* and *Principles of Political Economy*; James's *Principles of Psychology*, *The Will to Believe* and later essays; Nietzsche's *Birth of Tragedy*, *Untimely Meditations*, *Human, All Too Human*, *Daybreak*, *The Gay Science*, *Twilight of the Idols*, *The Antichrist* and *Ecce Homo*. Project Gutenberg has public-domain texts of most of these and is the natural next source.
+**Not included.** Hume's *History of England* and his remaining essays; Mill's *Considerations on Representative Government*, *System of Logic* and *Principles of Political Economy*; James's *Principles of Psychology*, *The Will to Believe* and later essays; *Faust*, Part Two; Schopenhauer's *The World as Will and Representation*; Milton's other poems; Marlowe's other plays. Nietzsche's *Twilight of the Idols*, *Ecce Homo* and the first part of *Thoughts Out of Season* are left out because their translator, Anthony Ludovici, died in 1971.
 
 ## How the text becomes posts
 
-The pipeline (`pipeline/`) never edits the authors' words. It only decides where to cut and adds packaging around the text.
+The pipeline (`pipeline/`) never edits the authors' words. It only decides where to cut and adds packaging around the text. The exceptions are scanning errors in the Project Gutenberg files, each corrected explicitly in `catalogue.py` or `gutenberg.py`.
 
 - **Cuts come at the author's own boundaries**: a section, an aphorism, a scene, a sonnet, or a Zarathustra discourse. Chapters longer than about 2,000 words are split between whole paragraphs or speeches into parts of roughly 1,400 words (scenes are allowed up to about 2,600). Runs of very short aphorisms, such as *Beyond Good and Evil* Part IV, are grouped into one post.
 - **Headlines** are the author's own section headings where they exist ("Of the Idea of Necessary Connection"). Otherwise they're the passage's own opening words ("He who fights with monsters should be careful lest he thereby become…"). Scenes are titled "Hamlet, Act III, Scene I", and sonnets "Sonnet 18: Shall I compare thee to a summer's day?".
@@ -58,16 +69,18 @@ The pipeline (`pipeline/`) never edits the authors' words. It only decides where
 - **Dialogue and drama** keep their speaker labels. The author's (and translators') notes appear at the foot of the post that references them.
 - **Left out**: editors' introductions (for example W. L. Courtney's introduction to *On Liberty*), Jowett's long introductions and analyses to each dialogue, dedications, epigraph pages and cast lists.
 
-`pipeline/verify.py` re-reads every source independently and checks, word for word and in order, that each work's posts laid end to end reproduce the author's text exactly. All 84 works pass.
+`pipeline/verify.py` re-reads the sources independently. For Standard Ebooks works it checks, word for word and in order, that the posts laid end to end reproduce the author's text exactly. For Project Gutenberg works it compares the posts, built from the HTML edition, with the separate plain-text edition; the few differences have been looked at by hand and are listed in the script.
+
+The first release's 2,498 posts are **frozen**: `build.py` copies them from the shipped database instead of rebuilding them, because saved posts are stored by position and Standard Ebooks has corrected some texts since. New works (`catalogue.py`) go after them, so nothing a reader saved moves. The next works should go after post 5,625 in the same way.
 
 ### Rebuilding the corpus
 
 ```bash
 cd pipeline
 pip install -r requirements.txt
-./fetch_sources.sh      # clones the Standard Ebooks repos into pipeline/se
+./fetch_sources.sh      # clones the sources into pipeline/se and pipeline/pg
 python3 build.py        # writes out/canon.db and app/src/main/assets/canon.db.gz
-python3 verify.py       # word-for-word check against the sources
+python3 verify.py       # checks the posts against the sources
 ```
 
 After rebuilding, bump `versionCode` in `app/build.gradle.kts`. The app reinstalls its copy of the database whenever the version code changes.
@@ -84,4 +97,4 @@ The build matches Marginal Reader's toolchain (AGP 9, Kotlin 2.4, Compose, Hilt)
 
 ## Disclaimer
 
-Canon is an independent project. It is not affiliated with Standard Ebooks, Marginal Revolution or the translators' publishers.
+Canon is an independent project. It is not affiliated with Standard Ebooks, Project Gutenberg, Marginal Revolution or the translators' publishers.

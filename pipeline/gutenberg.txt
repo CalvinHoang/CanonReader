@@ -1,0 +1,22 @@
+# GITenberg repositories (mirrors of Project Gutenberg) that fetch_sources.sh clones into pg/
+Bacon-s-Essays-and-Wisdom-of-the-Ancients_56463
+Dialogues-Concerning-Natural-Religion_4583
+Essays-of-Michel-de-Montaigne---Complete_3600
+Essays_36120
+Faust_14591
+Human-All-Too-Human--A-Book-For-Free-Spirits--Part-II_37841
+Human-All-Too-Human-A-Book-for-Free-Spirits-Part-1-Complete-Works-Volume-Six_51935
+Hume-s-Political-Discourses_59792
+The-Antichrist_19322
+The-Birth-of-Tragedy-or-Hellenism-and-Pessimism_51356
+The-Dawn-of-Day_39955
+The-Essays-of-Arthur-Schopenhauer--Counsels-and-Maxims_10715
+The-Essays-of-Arthur-Schopenhauer--On-Human-Nature_10739
+The-Essays-of-Arthur-Schopenhauer--Religion-a-Dialogue-Etc._10833
+The-Essays-of-Arthur-Schopenhauer--Studies-in-Pessimism_10732
+The-Essays-of-Arthur-Schopenhauer--The-Art-of-Literature_10714
+The-Essays-of-Arthur-Schopenhauer--the-Art-of-Controversy_10731
+The-Essays-of-Arthur-Schopenhauer--the-Wisdom-of-Life_10741
+The-Joyful-Wisdom-La-Gaya-Scienza_52881
+Thoughts-Out-of-Season--Part-II-_38226
+Utilitarianism_11224

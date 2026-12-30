@@ -46,7 +46,7 @@ fun AboutScreen(onBack: () -> Unit) {
         ) {
             Text("The Canon", style = MaterialTheme.typography.headlineSmall)
             Para(
-                "Plato, Shakespeare, Hume, Mill, William James and Nietzsche, in short passages and in whole " +
+                "Seventeen authors from Homer to Nietzsche, in short passages and in whole " +
                     "books read a part at a time. Up to three books can be on the go. Each waits at the part " +
                     "you're up to for as long as you like, and finishing a part brings the next book forward.",
             )
@@ -59,16 +59,17 @@ fun AboutScreen(onBack: () -> Unit) {
             )
             Heading("Where the text comes from")
             Para(
-                "Every text is the Standard Ebooks edition, which is in the public domain. Translations: Plato by " +
-                    "Benjamin Jowett; Thus Spake Zarathustra by Thomas Common; Beyond Good and Evil by Helen Zimmern; " +
-                    "The Genealogy of Morals by Horace B. Samuel. Editors' introductions and the translators' own " +
+                "Most texts are the Standard Ebooks editions. Montaigne, Bacon, Goethe, Schopenhauer, Mill's " +
+                    "Utilitarianism, Hume's Dialogues and essays, and most of Nietzsche come from Project Gutenberg. " +
+                    "All are in the public domain in the United States. Each work's translator is named beside it. " +
+                    "Editors' introductions and the translators' own " +
                     "essays are left out; authors' prefaces and appendices are kept, as are their notes, at the foot " +
                     "of each post.",
             )
             Heading("Built on Marginal Reader")
             Para(
                 "The reading experience comes from Marginal Reader, an unofficial app for Marginal Revolution. " +
-                    "This app is not affiliated with Marginal Revolution, Standard Ebooks or anyone else.",
+                    "This app is not affiliated with Marginal Revolution, Standard Ebooks, Project Gutenberg or anyone else.",
             )
             Text(
                 "Version ${BuildConfig.VERSION_NAME}",

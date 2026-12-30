@@ -34,7 +34,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // A restored activity still has its old intent; its place is already saved.
         if (savedInstanceState == null) openTarget(intent)
-        updateRecentsScreenshot(launchViewModel.launch.value.route == null)
+        updateExternalLaunchChrome(launchViewModel.launch.value.route != null)
         // The oxblood ribbon sits under the status bar in both themes, so its icons stay light.
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT))
         setContent {
@@ -48,7 +48,7 @@ class MainActivity : ComponentActivity() {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     val launch by launchViewModel.launch.collectAsStateWithLifecycle()
                     LaunchedEffect(launch.route) {
-                        updateRecentsScreenshot(launch.route == null)
+                        updateExternalLaunchChrome(launch.route != null)
                     }
                     key(launch.serial) {
                         CanonApp(
@@ -66,16 +66,28 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (!openTarget(intent)) launchViewModel.openFrontPage()
-        updateRecentsScreenshot(launchViewModel.launch.value.route == null)
+        updateExternalLaunchChrome(launchViewModel.launch.value.route != null)
     }
 
     /**
-     * Prevents Android from caching a screenshot of an externally opened passage as a task
-     * snapshot, which would otherwise flash when the next passage is tapped from Lunar Home.
+     * Configures system chrome for externally opened passages: disables recents task snapshots
+     * (so the previous passage never flashes on the next tap) and uses a shrink-and-fade close
+     * transition instead of a sideways slide when returning to an opaque launcher reader page.
      */
-    private fun updateRecentsScreenshot(allow: Boolean) {
+    private fun updateExternalLaunchChrome(isExternal: Boolean) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            setRecentsScreenshotEnabled(allow)
+            setRecentsScreenshotEnabled(!isExternal)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            if (isExternal) {
+                overrideActivityTransition(
+                    OVERRIDE_TRANSITION_CLOSE,
+                    R.anim.article_close_enter,
+                    R.anim.article_close_exit,
+                )
+            } else {
+                clearOverrideActivityTransition(OVERRIDE_TRANSITION_CLOSE)
+            }
         }
     }
 

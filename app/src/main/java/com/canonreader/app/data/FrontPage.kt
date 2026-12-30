@@ -16,6 +16,7 @@ data class FrontRow(
     val section: String,
     /** File name under assets/picks, or blank. */
     val image: String,
+    val isRead: Boolean = false,
 )
 
 /** The books on the go in turn order, then the passages. */
@@ -38,8 +39,18 @@ class FrontPage @Inject constructor(
                 image = if (index == 0) cover(book.part.workId).orEmpty() else "",
             )
         }
-        val pickRows = picks.out().map {
-            FrontRow(it.id, it.hook, "", it.authorName, it.workTitle, readingMinutes(it.words), if (open.isEmpty()) "" else "Passages", it.image)
+        val pickRows = picks.outWithState().map { (pick, isRead) ->
+            FrontRow(
+                id = pick.id,
+                title = pick.hook,
+                excerpt = "",
+                author = pick.authorName,
+                source = pick.workTitle,
+                minutes = readingMinutes(pick.words),
+                section = if (open.isEmpty()) "" else "Passages",
+                image = pick.image,
+                isRead = isRead,
+            )
         }
         return bookRows + pickRows
     }

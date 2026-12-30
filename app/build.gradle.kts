@@ -61,6 +61,10 @@ android {
     }
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        // Robolectric downloads Android itself, and Maven Central rate-limits CI.
+        unitTests.all {
+            it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
+        }
     }
     buildFeatures {
         compose = true

@@ -28,7 +28,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.canonreader.app.domain.Post
-import com.canonreader.app.domain.toShortDisplayString
 import com.canonreader.app.ui.components.EmptyState
 import com.canonreader.app.ui.components.ErrorState
 import com.canonreader.app.ui.components.LoadingState
@@ -103,7 +102,6 @@ fun PostRow(post: Post, onClick: () -> Unit, showWork: Boolean = true) {
             text = listOfNotNull(
                 post.authorName.takeIf { it.isNotBlank() }?.let { "by $it" },
                 post.workTitle.takeIf { showWork && it.isNotBlank() },
-                post.publishedAt?.toShortDisplayString(),
             ).joinToString(" · "),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

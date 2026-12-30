@@ -14,14 +14,17 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Tracks finished posts as "id:readAtMillis" entries so the reader gets a clear
- * sense of daily closure both inside Canon and on Lunar Home's native -1 feed.
+ * Tracks finished posts as "id:readAtMillis" entries for the front page, the
+ * post screen and Lunar Home's feed.
  */
 @Singleton
 class ReadStore @Inject constructor(
     @ApplicationContext context: Context,
 ) {
-    data class Entry(val postId: Long, val readAtEpochMs: Long)
+    data class Entry(val postId: Long, val readAtEpochMs: Long) {
+        fun epochDay(zone: ZoneId = ZoneId.systemDefault()): Long =
+            Instant.ofEpochMilli(readAtEpochMs).atZone(zone).toLocalDate().toEpochDay()
+    }
 
     private val prefs: SharedPreferences =
         context.getSharedPreferences("read_posts", Context.MODE_PRIVATE)
@@ -33,14 +36,6 @@ class ReadStore @Inject constructor(
 
     fun readIds(): Set<Long> = _entries.value.map { it.postId }.toHashSet()
 
-    fun readTodayCount(zone: ZoneId = ZoneId.systemDefault()): Int {
-        val today = LocalDate.now(zone)
-        return _entries.value.count { entry ->
-            entry.readAtEpochMs > 0L &&
-                Instant.ofEpochMilli(entry.readAtEpochMs).atZone(zone).toLocalDate() == today
-        }
-    }
-
     /** How many passages were finished in the last [days] days, and on how many of those days. */
     fun recent(days: Int, zone: ZoneId = ZoneId.systemDefault()): Pair<Int, Int> {
         val since = LocalDate.now(zone).minusDays(days - 1L)
@@ -51,9 +46,8 @@ class ReadStore @Inject constructor(
     }
 
     fun markRead(postId: Long) {
-        if (isRead(postId)) return
-        val next = listOf(Entry(postId, System.currentTimeMillis())) + _entries.value
-        write(next)
+        // Reading something again counts as reading it today.
+        write(listOf(Entry(postId, System.currentTimeMillis())) + _entries.value.filterNot { it.postId == postId })
     }
 
     fun toggle(postId: Long) {

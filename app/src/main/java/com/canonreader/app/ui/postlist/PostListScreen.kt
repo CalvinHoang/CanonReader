@@ -18,6 +18,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.canonreader.app.data.CanonRepository
+import com.canonreader.app.ui.books.BookButton
 import com.canonreader.app.ui.components.OverflowMenu
 import com.canonreader.app.ui.components.TitleRibbon
 import com.canonreader.app.ui.post.PostDeckHolder
@@ -25,10 +26,8 @@ import com.canonreader.app.ui.theme.CanonOnRibbon
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 
-/** What a post list shows: every post out so far, one author, one work in reading order, or search results. */
+/** What a post list shows: one work in reading order, or search results. */
 object ListKind {
-    const val ARCHIVE = "archive"
-    const val AUTHOR = "author"
     const val WORK = "work"
     const val SEARCH = "search"
 }
@@ -41,13 +40,11 @@ class PostListViewModel @Inject constructor(
 ) : ViewModel() {
 
     val kind: String = checkNotNull(savedStateHandle["kind"])
-    private val arg: String = checkNotNull(savedStateHandle["arg"])
+    val arg: String = checkNotNull(savedStateHandle["arg"])
     val title: String = checkNotNull(savedStateHandle["title"])
 
     val paginator = Paginator(viewModelScope) { offset, limit ->
         when (kind) {
-            ListKind.ARCHIVE -> repository.feedPage(offset, limit)
-            ListKind.AUTHOR -> repository.authorPage(arg, offset, limit)
             ListKind.WORK -> repository.workPage(arg, offset, limit)
             else -> repository.searchPage(arg, offset, limit)
         }
@@ -96,16 +93,19 @@ fun PostListScreen(
             onLoadMore = viewModel.paginator::loadNext,
             onRefresh = viewModel.paginator::refresh,
             modifier = Modifier.padding(innerPadding),
+            header = if (viewModel.kind == ListKind.WORK) {
+                { item(key = "book") { BookButton(viewModel.arg, onOpenPost, Modifier.padding(16.dp)) } }
+            } else {
+                null
+            },
             showWork = viewModel.kind != ListKind.WORK,
             emptyMessage = when (viewModel.kind) {
-                ListKind.SEARCH -> "No published posts match that search."
-                ListKind.AUTHOR -> "Nothing from this author yet."
+                ListKind.SEARCH -> "Nothing matches that search."
                 else -> "Nothing here yet."
             },
             endMessage = when (viewModel.kind) {
                 ListKind.WORK -> "The end"
-                ListKind.SEARCH -> "End of results"
-                else -> "That's everything published so far"
+                else -> "End of results"
             },
         )
     }

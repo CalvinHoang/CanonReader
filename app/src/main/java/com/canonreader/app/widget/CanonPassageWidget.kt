@@ -48,6 +48,7 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.canonreader.app.MainActivity
 import com.canonreader.app.R
+import com.canonreader.app.data.FrontPage
 import com.canonreader.app.data.SavedStore
 import com.canonreader.app.data.preferences.ThemeMode
 import com.canonreader.app.data.preferences.ThemePreferences
@@ -65,8 +66,7 @@ import dagger.hilt.components.SingletonComponent
 @InstallIn(SingletonComponent::class)
 interface WidgetEntryPoint {
     fun passageWidgetRepository(): PassageWidgetRepository
-    fun canonRepository(): com.canonreader.app.data.CanonRepository
-    fun dripSchedule(): com.canonreader.app.data.DripSchedule
+    fun frontPage(): FrontPage
     fun savedStore(): SavedStore
     fun themePreferences(): ThemePreferences
 }

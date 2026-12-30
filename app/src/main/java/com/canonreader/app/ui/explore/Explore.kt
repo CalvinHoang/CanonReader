@@ -20,7 +20,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -45,6 +44,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.canonreader.app.data.CanonRepository
 import com.canonreader.app.domain.Author
+import com.canonreader.app.domain.readingMinutes
 import com.canonreader.app.ui.components.OverflowMenu
 import com.canonreader.app.ui.components.TopRibbon
 import com.canonreader.app.ui.post.PostDeckHolder
@@ -72,7 +72,7 @@ class ExploreViewModel @Inject constructor(
 
     fun openRandom(onOpenPost: (Long) -> Unit) {
         viewModelScope.launch {
-            repository.randomVisibleId()?.let { id ->
+            repository.randomId()?.let { id ->
                 deckHolder.ids = listOf(id)
                 onOpenPost(id)
             }
@@ -153,7 +153,7 @@ private fun SearchField(onSearch: (String) -> Unit) {
         value = query,
         onValueChange = { query = it },
         modifier = Modifier.fillMaxWidth().padding(16.dp),
-        placeholder = { Text("Search everything published so far") },
+        placeholder = { Text("Search every text") },
         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -180,15 +180,13 @@ private fun AuthorRow(author: Author, onClick: () -> Unit) {
             Text(author.years, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Text(
-            author.currentWork?.let { "Now posting from $it" } ?: author.note,
+            author.note,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(2.dp))
-        val fraction = if (author.postCount > 0) author.published.toFloat() / author.postCount else 0f
-        LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
         Text(
-            "${author.published} of ${author.postCount} posts published",
+            "About ${readingMinutes(author.words) / 60} hours of reading",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

@@ -25,7 +25,7 @@ data class WidgetPassage(
 
 /**
  * Manages per-widget selection state in SharedPreferences and resolves the current
- * passage against [CanonRepository]'s live publishing eligibility.
+ * passage against [CanonRepository].
  */
 @Singleton
 class PassageWidgetRepository @Inject constructor(
@@ -42,7 +42,7 @@ class PassageWidgetRepository @Inject constructor(
         forceRotate: Boolean = false,
         nowMs: Long = System.currentTimeMillis(),
     ): WidgetPassage? = mutex.withLock {
-        val visible = repository.visiblePostAuthors()
+        val visible = repository.postAuthors()
         if (visible.isEmpty()) {
             clearCurrentSelection(widgetId)
             return@withLock null

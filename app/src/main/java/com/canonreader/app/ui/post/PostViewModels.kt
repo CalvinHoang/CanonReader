@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.canonreader.app.data.CanonRepository
+import com.canonreader.app.data.ReadStore
 import com.canonreader.app.data.SavedStore
 import com.canonreader.app.domain.Neighbour
 import com.canonreader.app.domain.Post
@@ -47,6 +48,7 @@ class PostPagerViewModel @Inject constructor(
 class PostDetailViewModel @Inject constructor(
     private val repository: CanonRepository,
     private val savedStore: SavedStore,
+    private val readStore: ReadStore,
 ) : ViewModel() {
 
     data class UiState(
@@ -62,6 +64,10 @@ class PostDetailViewModel @Inject constructor(
     private val _id = MutableStateFlow<Long?>(null)
 
     val isSaved: StateFlow<Boolean> = combine(_id, savedStore.entries) { id, entries ->
+        id != null && entries.any { it.postId == id }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    val isRead: StateFlow<Boolean> = combine(_id, readStore.entries) { id, entries ->
         id != null && entries.any { it.postId == id }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
@@ -82,5 +88,13 @@ class PostDetailViewModel @Inject constructor(
 
     fun toggleSave() {
         _id.value?.let { savedStore.toggle(it) }
+    }
+
+    fun markRead() {
+        _id.value?.let { readStore.markRead(it) }
+    }
+
+    fun toggleRead() {
+        _id.value?.let { readStore.toggle(it) }
     }
 }

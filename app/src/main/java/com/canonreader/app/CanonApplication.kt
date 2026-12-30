@@ -3,6 +3,7 @@ package com.canonreader.app
 import android.app.Application
 import androidx.work.Configuration
 import com.canonreader.app.data.DripSchedule
+import com.canonreader.app.data.ReadStore
 import com.canonreader.app.data.SavedStore
 import com.canonreader.app.data.preferences.ThemePreferences
 import com.canonreader.app.feed.CanonFeedProvider
@@ -32,6 +33,9 @@ class CanonApplication : Application(), Configuration.Provider {
     lateinit var savedStore: dagger.Lazy<SavedStore>
 
     @Inject
+    lateinit var readStore: dagger.Lazy<ReadStore>
+
+    @Inject
     lateinit var dripSchedule: dagger.Lazy<DripSchedule>
 
     @Inject
@@ -51,6 +55,7 @@ class CanonApplication : Application(), Configuration.Provider {
         appScope.launch {
             merge(
                 savedStore.get().entries.drop(1),
+                readStore.get().entries.drop(1),
                 dripSchedule.get().changes.drop(1),
                 themePreferences.get().themeMode.drop(1),
             ).collect {

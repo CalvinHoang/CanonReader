@@ -110,8 +110,8 @@ class DripSchedule @Inject constructor(
     /** Posts that came out today on the calendar. */
     fun publishedToday(total: Int): Int {
         val now = LocalDateTime.now(zone)
-        val startOfDay = now.toLocalDate().atStartOfDay().minusNanos(1)
-        return published(total, now) - published(total, startOfDay)
+        val startOfToday = now.toLocalDate().atStartOfDay()
+        return (published(total, now) - published(total, startOfToday)).coerceAtLeast(0)
     }
 
     /** Change the rate from today on. Everything already out stays out. */

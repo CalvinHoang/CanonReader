@@ -51,11 +51,11 @@ import com.canonreader.app.R
 import com.canonreader.app.data.SavedStore
 import com.canonreader.app.data.preferences.ThemeMode
 import com.canonreader.app.data.preferences.ThemePreferences
-import com.canonreader.app.ui.theme.CanonGold
-import com.canonreader.app.ui.theme.CanonGoldDark
-import com.canonreader.app.ui.theme.CanonGray
+import com.canonreader.app.ui.theme.CanonGilt
 import com.canonreader.app.ui.theme.CanonInk
-import com.canonreader.app.ui.theme.CanonPaper
+import com.canonreader.app.ui.theme.CanonOxblood
+import com.canonreader.app.ui.theme.CanonSepia
+import com.canonreader.app.ui.theme.CanonVellum
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -119,31 +119,31 @@ internal data class WidgetPalette(
 )
 
 internal fun widgetPalette(mode: ThemeMode): WidgetPalette {
-    val lightDivider = Color(0xFFE9E4DA)
-    val darkPaper = Color(0xFF131211)
-    val darkInk = Color(0xFFE9E5DC)
-    val darkMuted = Color(0xFFB0AA9E)
-    val darkDivider = Color(0xFF2D2A26)
+    val lightDivider = Color(0xFFE4D8BD)
+    val darkPaper = Color(0xFF17130F)
+    val darkInk = Color(0xFFE9DEC6)
+    val darkMuted = Color(0xFFB3A48C)
+    val darkDivider = Color(0xFF30281F)
     return when (mode) {
         ThemeMode.LIGHT -> WidgetPalette(
-            surface = ColorProvider(CanonPaper),
+            surface = ColorProvider(CanonVellum),
             ink = ColorProvider(CanonInk),
-            muted = ColorProvider(CanonGray),
-            accent = ColorProvider(CanonGoldDark),
+            muted = ColorProvider(CanonSepia),
+            accent = ColorProvider(CanonOxblood),
             divider = ColorProvider(lightDivider),
         )
         ThemeMode.DARK -> WidgetPalette(
             surface = ColorProvider(darkPaper),
             ink = ColorProvider(darkInk),
             muted = ColorProvider(darkMuted),
-            accent = ColorProvider(CanonGold),
+            accent = ColorProvider(CanonGilt),
             divider = ColorProvider(darkDivider),
         )
         ThemeMode.SYSTEM -> WidgetPalette(
-            surface = DayNightColorProvider(day = CanonPaper, night = darkPaper),
+            surface = DayNightColorProvider(day = CanonVellum, night = darkPaper),
             ink = DayNightColorProvider(day = CanonInk, night = darkInk),
-            muted = DayNightColorProvider(day = CanonGray, night = darkMuted),
-            accent = DayNightColorProvider(day = CanonGoldDark, night = CanonGold),
+            muted = DayNightColorProvider(day = CanonSepia, night = darkMuted),
+            accent = DayNightColorProvider(day = CanonOxblood, night = CanonGilt),
             divider = DayNightColorProvider(day = lightDivider, night = darkDivider),
         )
     }

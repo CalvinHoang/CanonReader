@@ -167,8 +167,17 @@ private fun PostDetailPage(
             return@Scaffold
         }
 
+        val isRead by viewModel.isRead.collectAsStateWithLifecycle()
+        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+        LaunchedEffect(post.id, listState.canScrollForward) {
+            if (!listState.canScrollForward) {
+                viewModel.markRead()
+            }
+        }
+
         SelectionClearProvider(clearKey = id) {
             LazyColumn(
+                state = listState,
                 modifier = Modifier.padding(innerPadding).fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -189,6 +198,17 @@ private fun PostDetailPage(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 16.dp).padding(top = 8.dp),
                     )
+                }
+                item {
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = viewModel::toggleRead,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    ) {
+                        Text(
+                            text = if (isRead) "✓ Finished" else "Mark as read",
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
                 }
                 item { HorizontalDivider(Modifier.padding(top = 4.dp)) }
                 item {

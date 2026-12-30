@@ -13,6 +13,8 @@ import com.canonreader.app.MainActivity
 import com.canonreader.app.R
 import com.canonreader.app.data.PicksRepository
 import com.canonreader.app.data.ReadStore
+import com.canonreader.app.data.preferences.ThemeMode
+import com.canonreader.app.data.preferences.ThemePreferences
 import com.canonreader.app.domain.readingMinutes
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -28,6 +30,7 @@ import java.time.format.DateTimeFormatter
 interface FeedProviderEntryPoint {
     fun picksRepository(): PicksRepository
     fun readStore(): ReadStore
+    fun themePreferences(): ThemePreferences
 }
 
 /**
@@ -61,7 +64,7 @@ class CanonFeedProvider : ContentProvider() {
     ): Cursor? {
         val ep = entryPoint() ?: return null
         return when (matcher.match(uri)) {
-            CODE_META -> queryMeta()
+            CODE_META -> queryMeta(ep)
             CODE_POSTS -> {
                 val limit = uri.getQueryParameter("limit")?.toIntOrNull()?.coerceIn(1, 100) ?: DEFAULT_LIMIT
                 val offset = uri.getQueryParameter("offset")?.toIntOrNull()?.coerceAtLeast(0) ?: 0
@@ -71,13 +74,13 @@ class CanonFeedProvider : ContentProvider() {
         }
     }
 
-    private fun queryMeta(): Cursor {
+    private fun queryMeta(ep: FeedProviderEntryPoint): Cursor {
         val cursor = MatrixCursor(
             arrayOf("title", "subtitle", "accent_color", "accent_on_color", "gilt_color", "read_today", "daily_goal", "style"),
         )
         // No daily goal: the page offers passages, it doesn't keep score.
         val today = LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM"))
-        cursor.addRow(arrayOf<Any?>("The Canon", today, ACCENT_COLOR, ACCENT_ON_COLOR, GILT_COLOR, 0, 0, STYLE))
+        cursor.addRow(arrayOf<Any?>("The Canon", today, ACCENT_COLOR, ACCENT_ON_COLOR, GILT_COLOR, 0, 0, style(ep.themePreferences().themeMode.value)))
         return cursor
     }
 
@@ -119,7 +122,7 @@ class CanonFeedProvider : ContentProvider() {
         return cursor
     }
 
-    /** Serves the fonts [STYLE] names, and nothing else. */
+    /** Serves the fonts [style] names, and nothing else. */
     private fun openFont(uri: Uri): AssetFileDescriptor {
         val font = FONTS[uri.lastPathSegment] ?: throw FileNotFoundException(uri.toString())
         val resources = context!!.resources
@@ -188,8 +191,13 @@ class CanonFeedProvider : ContentProvider() {
             "eb_garamond_semibold.ttf" to R.font.eb_garamond_semibold,
         )
 
-        private const val STYLE = """{
-            "background": "#F517130F", "text": "#F2E9D8", "muted": "#B5A894", "accent": "#B8913F",
+        // Ink on vellum under the oxblood ribbon, or the theme's dark palette
+        private const val LIGHT = """"background": "#F5EDDC", "text": "#2B2118", "muted": "#6B5A48", "accent": "#7A2418""""
+        private const val DARK = """"background": "#17130F", "text": "#F2E9D8", "muted": "#B5A894", "accent": "#B8913F""""
+
+        /** Light unless the app itself is set to dark. */
+        internal fun style(theme: ThemeMode): String = """{
+            ${if (theme == ThemeMode.DARK) DARK else LIGHT},
             "title_size": 25, "body_size": 16,
             "fonts": {
                 "masthead": [{"file": "cinzel_regular.ttf"}, {"file": "cinzel_bold.ttf", "weight": 700}],
@@ -197,8 +205,9 @@ class CanonFeedProvider : ContentProvider() {
                 "body": [{"file": "eb_garamond_regular.ttf"}, {"file": "eb_garamond_semibold.ttf", "weight": 600}]
             },
             "masthead": {
+                "background": "${if (theme == ThemeMode.DARK) "#4E1911" else "#7A2418"}", "content": "#F5EDDC", "pinned": true,
                 "parts": [
-                    {"text": "THE ", "size": 13, "spacing": 1.5, "color": "#B8913F"},
+                    {"text": "THE ", "size": 13, "spacing": 1.5, "color": "#E9D6A8"},
                     {"text": "CANON", "size": 21, "spacing": 2, "weight": 700}
                 ]
             }

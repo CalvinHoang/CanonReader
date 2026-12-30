@@ -3,4 +3,6 @@
     <string name="app_name">Canon</string>
     <string name="widget_passage_label">Canon · Passage</string>
     <string name="widget_passage_description">A short opening passage from your published library. Tap to continue reading.</string>
+    <string name="widget_feed_label">Canon · Feed</string>
+    <string name="widget_feed_description">Scrollable feed of your latest published posts. Tap any post to read.</string>
 </resources>

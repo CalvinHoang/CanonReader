@@ -65,6 +65,8 @@ import dagger.hilt.components.SingletonComponent
 @InstallIn(SingletonComponent::class)
 interface WidgetEntryPoint {
     fun passageWidgetRepository(): PassageWidgetRepository
+    fun canonRepository(): com.canonreader.app.data.CanonRepository
+    fun dripSchedule(): com.canonreader.app.data.DripSchedule
     fun savedStore(): SavedStore
     fun themePreferences(): ThemePreferences
 }
@@ -108,35 +110,41 @@ class CanonPassageWidget : GlanceAppWidget() {
     }
 }
 
-private data class WidgetPalette(
+internal data class WidgetPalette(
     val surface: ColorProvider,
     val ink: ColorProvider,
     val muted: ColorProvider,
     val accent: ColorProvider,
+    val divider: ColorProvider,
 )
 
-private fun widgetPalette(mode: ThemeMode): WidgetPalette {
+internal fun widgetPalette(mode: ThemeMode): WidgetPalette {
+    val lightDivider = Color(0xFFE9E4DA)
     val darkPaper = Color(0xFF131211)
     val darkInk = Color(0xFFE9E5DC)
     val darkMuted = Color(0xFFB0AA9E)
+    val darkDivider = Color(0xFF2D2A26)
     return when (mode) {
         ThemeMode.LIGHT -> WidgetPalette(
             surface = ColorProvider(CanonPaper),
             ink = ColorProvider(CanonInk),
             muted = ColorProvider(CanonGray),
             accent = ColorProvider(CanonGoldDark),
+            divider = ColorProvider(lightDivider),
         )
         ThemeMode.DARK -> WidgetPalette(
             surface = ColorProvider(darkPaper),
             ink = ColorProvider(darkInk),
             muted = ColorProvider(darkMuted),
             accent = ColorProvider(CanonGold),
+            divider = ColorProvider(darkDivider),
         )
         ThemeMode.SYSTEM -> WidgetPalette(
             surface = DayNightColorProvider(day = CanonPaper, night = darkPaper),
             ink = DayNightColorProvider(day = CanonInk, night = darkInk),
             muted = DayNightColorProvider(day = CanonGray, night = darkMuted),
             accent = DayNightColorProvider(day = CanonGoldDark, night = CanonGold),
+            divider = DayNightColorProvider(day = lightDivider, night = darkDivider),
         )
     }
 }
@@ -298,6 +306,7 @@ class ToggleSaveAction : ActionCallback {
         val targetSaved = parameters[KEY_TARGET_SAVED] ?: return
         widgetEntryPoint(context).savedStore().setSaved(postId, targetSaved)
         CanonPassageWidget.refreshAll(context)
+        CanonFeedWidget.refreshAll(context)
     }
 }
 

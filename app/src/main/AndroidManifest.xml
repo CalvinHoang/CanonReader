@@ -37,6 +37,18 @@
                 android:resource="@xml/canon_passage_widget_info" />
         </receiver>
 
+        <receiver
+            android:name=".widget.CanonFeedWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_feed_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/canon_feed_widget_info" />
+        </receiver>
+
         <!-- WorkManager is configured by the Application (Hilt worker factory). -->
         <provider
             android:name="androidx.startup.InitializationProvider"

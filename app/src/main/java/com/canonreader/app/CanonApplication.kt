@@ -7,6 +7,7 @@ import com.canonreader.app.data.SavedStore
 import com.canonreader.app.data.preferences.ThemePreferences
 import com.canonreader.app.notifications.NewPostsScheduler
 import com.canonreader.app.notifications.NewPostsWorkerFactory
+import com.canonreader.app.widget.CanonFeedWidget
 import com.canonreader.app.widget.CanonPassageWidget
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
@@ -53,6 +54,7 @@ class CanonApplication : Application(), Configuration.Provider {
                 themePreferences.get().themeMode.drop(1),
             ).collect {
                 CanonPassageWidget.refreshAll(this@CanonApplication)
+                CanonFeedWidget.refreshAll(this@CanonApplication)
             }
         }
     }

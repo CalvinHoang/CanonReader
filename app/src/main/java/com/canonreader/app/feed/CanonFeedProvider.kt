@@ -4,48 +4,49 @@ import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
 import android.content.UriMatcher
+import android.content.res.AssetFileDescriptor
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
 import com.canonreader.app.MainActivity
-import com.canonreader.app.data.CanonRepository
-import com.canonreader.app.data.DripSchedule
+import com.canonreader.app.data.PicksRepository
 import com.canonreader.app.data.ReadStore
-import com.canonreader.app.data.SavedStore
 import com.canonreader.app.domain.readingMinutes
-import com.canonreader.app.domain.toArrivalString
-import com.canonreader.app.domain.toShortDisplayString
-import com.canonreader.app.domain.toTimeString
-import com.canonreader.app.widget.PassageExcerptFormatter
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.runBlocking
+import java.io.FileNotFoundException
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 
 @EntryPoint
 @InstallIn(SingletonComponent::class)
 interface FeedProviderEntryPoint {
-    fun canonRepository(): CanonRepository
-    fun dripSchedule(): DripSchedule
-    fun savedStore(): SavedStore
+    fun picksRepository(): PicksRepository
     fun readStore(): ReadStore
 }
 
 /**
  * Read-only ContentProvider implementing the Lunar Home native reader feed contract.
- * Exposes publishing status + daily reading progress (/meta) and published posts with
- * sentence-trimmed excerpts, reading time, and read/saved state (/posts).
+ * Exposes the masthead (/meta), the picks that are out, today's first (/posts), and
+ * their paintings (/image/<file>), which /posts points to in image_uri.
  */
 class CanonFeedProvider : ContentProvider() {
 
     private val matcher = UriMatcher(UriMatcher.NO_MATCH).apply {
         addURI(AUTHORITY, PATH_META, CODE_META)
         addURI(AUTHORITY, PATH_POSTS, CODE_POSTS)
+        addURI(AUTHORITY, "$PATH_IMAGE/*", CODE_IMAGE)
     }
 
     override fun onCreate(): Boolean = true
+
+    private fun entryPoint(): FeedProviderEntryPoint? =
+        context?.applicationContext?.let {
+            EntryPointAccessors.fromApplication(it, FeedProviderEntryPoint::class.java)
+        }
 
     override fun query(
         uri: Uri,
@@ -54,10 +55,9 @@ class CanonFeedProvider : ContentProvider() {
         selectionArgs: Array<out String>?,
         sortOrder: String?,
     ): Cursor? {
-        val ctx = context?.applicationContext ?: return null
-        val ep = EntryPointAccessors.fromApplication(ctx, FeedProviderEntryPoint::class.java)
+        val ep = entryPoint() ?: return null
         return when (matcher.match(uri)) {
-            CODE_META -> queryMeta(ep)
+            CODE_META -> queryMeta()
             CODE_POSTS -> {
                 val limit = uri.getQueryParameter("limit")?.toIntOrNull()?.coerceIn(1, 100) ?: DEFAULT_LIMIT
                 val offset = uri.getQueryParameter("offset")?.toIntOrNull()?.coerceAtLeast(0) ?: 0
@@ -67,35 +67,13 @@ class CanonFeedProvider : ContentProvider() {
         }
     }
 
-    private fun queryMeta(ep: FeedProviderEntryPoint): Cursor {
+    private fun queryMeta(): Cursor {
         val cursor = MatrixCursor(
-            arrayOf(
-                "title",
-                "subtitle",
-                "accent_color",
-                "accent_on_color",
-                "gilt_color",
-                "read_today",
-                "daily_goal",
-            ),
+            arrayOf("title", "subtitle", "accent_color", "accent_on_color", "gilt_color", "read_today", "daily_goal"),
         )
-        val drip = ep.dripSchedule()
-        val subtitle = runCatching {
-            runBlocking { buildMetaSubtitle(ep.canonRepository().total(), drip) }
-        }.getOrDefault("")
-        val readToday = ep.readStore().readTodayCount()
-        val dailyGoal = drip.perDay.value.coerceAtLeast(1)
-        cursor.addRow(
-            arrayOf<Any?>(
-                "The Canon",
-                subtitle,
-                ACCENT_COLOR,
-                ACCENT_ON_COLOR,
-                GILT_COLOR,
-                readToday,
-                dailyGoal,
-            ),
-        )
+        // No daily goal: the page offers passages, it doesn't keep score.
+        val today = LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM"))
+        cursor.addRow(arrayOf<Any?>("The Canon", today, ACCENT_COLOR, ACCENT_ON_COLOR, GILT_COLOR, 0, 0))
         return cursor
     }
 
@@ -112,48 +90,44 @@ class CanonFeedProvider : ContentProvider() {
                 "is_read",
                 "reading_minutes",
                 "open_extra_key",
+                "image_uri",
             ),
         )
-        val savedIds = ep.savedStore().entries.value.map { it.postId }.toHashSet()
         val readIds = ep.readStore().readIds()
-        val posts = runCatching {
-            runBlocking { ep.canonRepository().feedPage(offset = offset, limit = limit) }
-        }.getOrDefault(emptyList())
-        for (post in posts) {
-            val cleanExcerpt = PassageExcerptFormatter.trimToBudget(post.excerpt, 36)
+        val picks = runCatching { runBlocking { ep.picksRepository().out() } }.getOrDefault(emptyList())
+        for (pick in picks.drop(offset).take(limit)) {
             cursor.addRow(
                 arrayOf<Any?>(
-                    post.id,
-                    post.title,
-                    cleanExcerpt,
-                    post.authorName,
-                    post.workTitle,
-                    post.publishedAt?.toShortDisplayString().orEmpty(),
-                    if (post.id in savedIds) 1 else 0,
-                    if (post.id in readIds) 1 else 0,
-                    readingMinutes(post.words),
+                    pick.id,
+                    pick.hook,
+                    "",
+                    pick.authorName,
+                    pick.workTitle,
+                    "",
+                    0,
+                    if (pick.id in readIds) 1 else 0,
+                    readingMinutes(pick.words),
                     MainActivity.EXTRA_OPEN_POST_ID,
+                    "content://$AUTHORITY/$PATH_IMAGE/${pick.image}",
                 ),
             )
         }
         return cursor
     }
 
-    private fun buildMetaSubtitle(total: Int, drip: DripSchedule): String {
-        if (drip.unlockAll.value) return "Archive open · $total posts"
-        val today = drip.publishedToday(total)
-        val next = drip.nextArrival(total)
-        return when {
-            next == null -> "All $total posts published"
-            next.toLocalDate() == LocalDate.now(next.zone) ->
-                "$today new today · next at ${next.toTimeString()}"
-            else -> "$today new today · next ${next.toArrivalString()}"
-        }
+    /** Serves a painting straight from the APK. Only files named by a pick can be opened. */
+    override fun openAssetFile(uri: Uri, mode: String): AssetFileDescriptor {
+        val file = uri.lastPathSegment
+        val known = matcher.match(uri) == CODE_IMAGE && mode == "r" &&
+            runBlocking { entryPoint()?.picksRepository()?.all() }.orEmpty().any { it.image == file }
+        if (!known) throw FileNotFoundException(uri.toString())
+        return context!!.assets.openFd("${PicksRepository.ASSET_DIR}/$file")
     }
 
     override fun getType(uri: Uri): String? = when (matcher.match(uri)) {
         CODE_META -> "vnd.android.cursor.item/vnd.$AUTHORITY.meta"
         CODE_POSTS -> "vnd.android.cursor.dir/vnd.$AUTHORITY.posts"
+        CODE_IMAGE -> "image/jpeg"
         else -> null
     }
 
@@ -174,10 +148,12 @@ class CanonFeedProvider : ContentProvider() {
         const val AUTHORITY = "com.canonreader.app.lunarfeed"
         const val PATH_META = "meta"
         const val PATH_POSTS = "posts"
+        const val PATH_IMAGE = "image"
         val POSTS_URI: Uri = Uri.parse("content://$AUTHORITY/$PATH_POSTS")
 
         private const val CODE_META = 1
         private const val CODE_POSTS = 2
+        private const val CODE_IMAGE = 3
         private const val DEFAULT_LIMIT = 30
         private const val ACCENT_COLOR = 0xFF7A2418.toInt()     // CanonOxblood
         private const val ACCENT_ON_COLOR = 0xFFF5EDDC.toInt()  // CanonOnRibbon

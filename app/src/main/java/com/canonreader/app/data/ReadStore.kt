@@ -41,6 +41,15 @@ class ReadStore @Inject constructor(
         }
     }
 
+    /** How many passages were finished in the last [days] days, and on how many of those days. */
+    fun recent(days: Int, zone: ZoneId = ZoneId.systemDefault()): Pair<Int, Int> {
+        val since = LocalDate.now(zone).minusDays(days - 1L)
+        val dates = _entries.value
+            .map { Instant.ofEpochMilli(it.readAtEpochMs).atZone(zone).toLocalDate() }
+            .filter { !it.isBefore(since) }
+        return dates.size to dates.distinct().size
+    }
+
     fun markRead(postId: Long) {
         if (isRead(postId)) return
         val next = listOf(Entry(postId, System.currentTimeMillis())) + _entries.value

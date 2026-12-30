@@ -55,8 +55,6 @@ data class Work(
 data class Neighbour(
     val id: Long,
     val title: String,
-    val isPublished: Boolean,
-    val publishedAt: ZonedDateTime?,
 )
 
 private val displayFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("MMMM d, yyyy 'at' h:mm a")

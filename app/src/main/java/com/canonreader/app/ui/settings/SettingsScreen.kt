@@ -35,6 +35,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.canonreader.app.data.CanonRepository
 import com.canonreader.app.data.DripSchedule
+import com.canonreader.app.data.ReadStore
 import com.canonreader.app.data.preferences.NotificationPreferences
 import com.canonreader.app.data.preferences.ThemeMode
 import com.canonreader.app.data.preferences.ThemePreferences
@@ -53,7 +54,9 @@ class SettingsViewModel @Inject constructor(
     private val scheduler: NewPostsScheduler,
     private val drip: DripSchedule,
     private val repository: CanonRepository,
+    readStore: ReadStore,
 ) : ViewModel() {
+    val recentReading: Pair<Int, Int> = readStore.recent(days = 14)
     val themeMode: StateFlow<ThemeMode> = themePreferences.themeMode
     val perDay: StateFlow<Int> = drip.perDay
     val unlockAll: StateFlow<Boolean> = drip.unlockAll
@@ -112,8 +115,16 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState()),
         ) {
-            SectionHeader("Publishing")
-            Note("How many posts come out each day, spread between 6:30 am and 9:30 pm. Changing it keeps everything already published.")
+            SectionHeader("Your reading")
+            val (finished, onDays) = viewModel.recentReading
+            Note(
+                if (finished == 0) "Nothing finished in the last 14 days."
+                else "Last 14 days: $finished finished, on $onDays ${if (onDays == 1) "day" else "days"}.",
+            )
+
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            SectionHeader("Archive")
+            Note("How many posts are added to the archive each day, spread between 6:30 am and 9:30 pm. Changing it keeps everything already published.")
             DripSchedule.PER_DAY_OPTIONS.forEach { n ->
                 OptionRow("$n a day", selected = perDay == n) { viewModel.setPerDay(n) }
             }

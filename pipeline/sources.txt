@@ -65,3 +65,12 @@ sophocles_oedipus-at-colonus_francis-storr
 sophocles_antigone_francis-storr
 ralph-waldo-emerson_essays
 christopher-marlowe_the-tragical-history-of-doctor-faustus
+miguel-de-cervantes-saavedra_don-quixote_john-ormsby
+jonathan-swift_gullivers-travels
+maria-edgeworth_castle-rackrent
+herman-melville_moby-dick
+charles-dickens_bleak-house
+leo-tolstoy_war-and-peace_louise-maude_aylmer-maude
+leo-tolstoy_anna-karenina_constance-garnett
+marcel-proust_in-search-of-lost-time_c-k-scott-moncrieff
+james-joyce_ulysses

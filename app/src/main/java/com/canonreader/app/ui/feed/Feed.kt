@@ -45,6 +45,7 @@ import com.canonreader.app.data.OpenBook
 import com.canonreader.app.data.label
 import com.canonreader.app.data.minutesLeft
 import com.canonreader.app.data.teaser
+import com.canonreader.app.domain.timeLabel
 import com.canonreader.app.ui.books.offerLabel
 import com.canonreader.app.ui.components.CanonMasthead
 import com.canonreader.app.ui.components.OverflowMenu
@@ -228,7 +229,7 @@ internal fun BookCard(book: OpenBook, cover: String?, onClick: () -> Unit, onPut
             )
         }
         Text(
-            "${book.part.authorName} · ${book.minutesLeft()} min${if (book.place > 0f) " left" else ""}",
+            "${book.part.authorName} · ${timeLabel(book.minutesLeft())}${if (book.place > 0f) " left" else ""}",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 20.dp),

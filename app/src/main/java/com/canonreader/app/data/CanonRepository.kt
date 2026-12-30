@@ -40,7 +40,7 @@ class CanonRepository @Inject constructor(
                 }
             }
             val works = mutableListOf<Work>()
-            db.rawQuery("SELECT id, author_id, title, year, translator, post_count, words FROM works ORDER BY sort", null).use { c ->
+            db.rawQuery("SELECT id, author_id, title, year, translator, source, post_count, words FROM works ORDER BY sort", null).use { c ->
                 while (c.moveToNext()) {
                     works += Work(
                         id = c.getString(0),
@@ -48,8 +48,9 @@ class CanonRepository @Inject constructor(
                         title = c.getString(2),
                         year = if (c.isNull(3)) null else c.getInt(3),
                         translator = if (c.isNull(4)) null else c.getString(4),
-                        postCount = c.getInt(5),
-                        words = c.getInt(6),
+                        source = c.getString(5),
+                        postCount = c.getInt(6),
+                        words = c.getInt(7),
                     )
                 }
             }
@@ -214,6 +215,7 @@ class CanonRepository @Inject constructor(
             html = html,
             words = c.getInt(7),
             translator = work?.translator,
+            source = work?.source.orEmpty(),
         )
     }
 

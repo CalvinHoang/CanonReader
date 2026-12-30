@@ -21,6 +21,9 @@ import com.canonreader.app.data.CanonRepository
 import com.canonreader.app.data.PicksRepository
 import com.canonreader.app.data.SearchIndex
 import com.canonreader.app.domain.Post
+import com.canonreader.app.ui.components.HtmlBlock
+import com.canonreader.app.ui.components.Passage
+import com.canonreader.app.ui.components.parseHtmlBlocks
 import com.canonreader.app.ui.post.lastLines
 import com.canonreader.app.widget.widgetEntryPoint
 import kotlinx.coroutines.runBlocking
@@ -164,7 +167,7 @@ class BooksFlowTest {
         fun index() = context.filesDir.listFiles { it.name.startsWith("canon-search-") }!!.single()
         context.filesDir.resolve("canon-search-old.db").writeText("an earlier library's")
         val canon = CanonDatabase(context).let { CanonRepository(it, SearchIndex(context, it)) }
-        val counts = mapOf("virtue" to 1233, "cannibals" to 12, "deja" to 2, "Achilles wrath" to 49, "\"To be or not to be\"" to 4, "xyzzy" to 0)
+        val counts = mapOf("virtue" to 1432, "cannibals" to 27, "deja" to 2, "Achilles wrath" to 50, "\"To be or not to be\"" to 8, "xyzzy" to 0)
         assertEquals(counts, counts.mapValues { (query, _) -> canon.searchPage(query, 0, 10_000).size })
         assertEquals("the next page carries on", canon.searchPage("virtue", 0, 60).drop(30), canon.searchPage("virtue", 30, 30))
 
@@ -220,6 +223,37 @@ class BooksFlowTest {
             compose.waitForIdle()
         }
         assertEquals(place, books.place(part), 0.001f)
+    }
+
+    /** The longest section there is, 134,000 words of The Guermantes Way. */
+    @Test
+    fun aVeryLongChapterOpensAtItsPlaceAndCanBeFinished(): Unit = runBlocking {
+        val canon = CanonDatabase(context).let { CanonRepository(it, SearchIndex(context, it)) }
+        val part = canon.post(canon.partIds().getValue("in-search-of-lost-time")[8])!!
+        val passage = Passage.of(part.html)
+        assertEquals("nothing lost in the pieces", parseHtmlBlocks(part.html), passage.pieces.flatten())
+        assertTrue(passage.pieces.size > 50)
+        for (place in listOf(0f, 0.1234f, 0.5f, 0.9999f, 1f)) {
+            assertEquals(place, passage.find(place).let { (piece, fraction) -> passage.place(piece, fraction) }, 0.00001f)
+        }
+
+        books.savePlace(part, 0.5f)
+        val list = hasScrollToIndexAction() and hasAnyAncestor(hasScrollToIndexAction())
+        val halfway = passage.pieces[passage.find(0.5f).first].filterIsInstance<HtmlBlock.Paragraph>().first().text.text
+        ActivityScenario.launch<MainActivity>(intent(part.id)).use {
+            waitFor { shows(halfway) }
+            compose.waitForIdle()
+            assertFalse("opened at the top", shows("9 hr 43 min read"))
+            compose.onNode(list).performTouchInput { swipeUp() }
+            waitFor { books.place(part) > 0.5f }
+            assertEquals("a swipe is a small part of it", 0.5f, books.place(part), 0.01f)
+
+            compose.onNode(list).performScrollToIndex(0)
+            waitFor { shows("9 hr 43 min read") }
+            compose.onNode(list).performScrollToIndex(1 + passage.pieces.size + 1)
+            compose.onNodeWithText("Mark as read").performClick()
+            waitFor { reads.isRead(part.id) }
+        }
     }
 
     @Test

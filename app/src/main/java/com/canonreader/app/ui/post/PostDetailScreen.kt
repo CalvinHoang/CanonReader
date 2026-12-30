@@ -44,6 +44,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.canonreader.app.domain.Neighbour
 import com.canonreader.app.domain.Post
 import com.canonreader.app.domain.readingMinutes
+import com.canonreader.app.domain.timeLabel
 import com.canonreader.app.ui.components.ErrorState
 import com.canonreader.app.ui.components.GiltRule
 import com.canonreader.app.ui.components.HtmlContent
@@ -153,7 +154,8 @@ private fun PostDetailPage(
         },
     ) { innerPadding ->
         val post = state.post
-        if (post == null) {
+        val passage = state.passage
+        if (post == null || passage == null) {
             if (state.isLoading) {
                 Box(Modifier.padding(innerPadding).fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
@@ -169,8 +171,8 @@ private fun PostDetailPage(
 
         val isRead by viewModel.isRead.collectAsStateWithLifecycle()
         val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-        ReachedEndEffect(post.id, listState, endIndex = SOURCE_CREDIT_INDEX, onReached = viewModel::markRead)
-        val isAtPlace = rememberReadingPlace(post.id, listState, state.place, state.isStale, viewModel::savePlace)
+        ReachedEndEffect(post.id, listState, endIndex = TEXT_INDEX + passage.pieces.size, onReached = viewModel::markRead)
+        val isAtPlace = rememberReadingPlace(post.id, listState, passage, state.place, state.isStale, viewModel::savePlace)
 
         SelectionClearProvider(clearKey = id) {
             LazyColumn(
@@ -185,10 +187,11 @@ private fun PostDetailPage(
                         if (state.recap.isNotBlank()) Recap(state.recap)
                     }
                 }
-                item {
+                items(passage.pieces.size) { piece ->
                     HtmlContent(
-                        html = post.html,
-                        modifier = Modifier.padding(horizontal = 16.dp),
+                        blocks = passage.pieces[piece],
+                        // With the list's own spacing, the same gap as between paragraphs.
+                        modifier = Modifier.padding(horizontal = 16.dp).padding(top = if (piece > 0) 2.dp else 0.dp),
                         selectable = true,
                     )
                 }
@@ -266,7 +269,7 @@ private fun PostHeader(
             modifier = Modifier.clickable { onOpenAuthor(post.authorId) },
         )
         Text(
-            text = "${readingMinutes(post.words)} min read",
+            text = "${timeLabel(readingMinutes(post.words))} read",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -325,14 +328,13 @@ private fun ContinueCard(
     }
 }
 
-/** Position of the source credit in the list: header, body, credit. */
-private const val SOURCE_CREDIT_INDEX = 2
+/** Where the text starts in the list: after the header, and before the source credit. */
 internal const val TEXT_INDEX = 1
 
 private fun sourceCredit(post: Post): String = buildString {
     append(post.workTitle)
     post.translator?.let { append(", translated by ").append(it) }
-    append(". Text from Standard Ebooks (public domain). The words are the author's; only the cuts and headings are ours.")
+    append(". Text from ${post.source} (public domain). The words are the author's; only the cuts and headings are ours.")
 }
 
 private fun shareText(post: Post): String = buildString {

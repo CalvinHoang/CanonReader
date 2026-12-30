@@ -9,7 +9,9 @@ import com.canonreader.app.data.ReadStore
 import com.canonreader.app.data.SavedStore
 import com.canonreader.app.domain.Neighbour
 import com.canonreader.app.domain.Post
+import com.canonreader.app.ui.components.Passage
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -17,6 +19,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.jsoup.Jsoup
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -56,6 +59,7 @@ class PostDetailViewModel @Inject constructor(
 
     data class UiState(
         val post: Post? = null,
+        val passage: Passage? = null,
         val isLoading: Boolean = true,
         val previous: Neighbour? = null,
         val next: Neighbour? = null,
@@ -93,10 +97,11 @@ class PostDetailViewModel @Inject constructor(
             val book = bookStore.shelf.value.book(post.workId)?.takeIf { it.open && it.nextPart == post.workSeq }
             val stale = book != null && book.lastReadAt > 0 && System.currentTimeMillis() - book.lastReadAt > STALE_MS
             val place = bookStore.place(post)
-            _state.value = UiState(post = post, isLoading = false, place = place, isStale = stale)
+            val passage = withContext(Dispatchers.Default) { Passage.of(post.html) }
+            _state.value = UiState(post = post, passage = passage, isLoading = false, place = place, isStale = stale)
             if (stale && place == 0f) {
                 val before = runCatching { repository.neighbour(post, -1)?.let { repository.post(it.id) } }.getOrNull()
-                _state.value = _state.value.copy(recap = before?.let { lastLines(it.html) }.orEmpty())
+                _state.value = _state.value.copy(recap = withContext(Dispatchers.Default) { before?.let { lastLines(it.html) }.orEmpty() })
             }
             val previous = runCatching { repository.neighbour(post, -1) }.getOrNull()
             val next = runCatching { repository.neighbour(post, +1) }.getOrNull()

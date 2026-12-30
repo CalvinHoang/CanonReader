@@ -22,6 +22,8 @@ data class Post(
     val html: String,
     val words: Int,
     val translator: String?,
+    /** Who published the edition: Standard Ebooks or Project Gutenberg. */
+    val source: String = "",
 )
 
 data class Author(
@@ -39,6 +41,7 @@ data class Work(
     val title: String,
     val year: Int?,
     val translator: String?,
+    val source: String,
     val postCount: Int,
     val words: Int,
 )
@@ -51,6 +54,13 @@ data class Neighbour(
 
 /** Minutes to read at an unhurried 230 words a minute. */
 fun readingMinutes(words: Int): Int = max(1, (words / 230.0).roundToInt())
+
+/** "12 min", or "9 hr 43 min" for the chapters that run long. */
+fun timeLabel(minutes: Int): String = when {
+    minutes < 90 -> "$minutes min"
+    minutes % 60 == 0 -> "${minutes / 60} hr"
+    else -> "${minutes / 60} hr ${minutes % 60} min"
+}
 
 /** "part 3 of 8", or nothing for a work in one piece. */
 fun partLabel(seq: Int, parts: Int): String = if (parts > 1) "part ${seq + 1} of $parts" else ""

@@ -29,7 +29,25 @@ SE_BOOKS = [
     ("david-hume_an-enquiry-concerning-the-principles-of-morals", "hume",
      "an-enquiry-concerning-the-principles-of-morals", "An Enquiry Concerning the Principles of Morals", 1751, None),
     ("ralph-waldo-emerson_essays", "emerson", "essays-emerson", "Essays", 1841, None),
+    # from here on, chapters are kept whole
+    ("miguel-de-cervantes-saavedra_don-quixote_john-ormsby", "cervantes", "don-quixote", "Don Quixote", 1605, "John Ormsby"),
+    ("jonathan-swift_gullivers-travels", "swift", "gullivers-travels", "Gulliver’s Travels", 1726, None),
+    ("maria-edgeworth_castle-rackrent", "edgeworth", "castle-rackrent", "Castle Rackrent", 1800, None),
+    ("herman-melville_moby-dick", "melville", "moby-dick", "Moby-Dick", 1851, None),
+    ("charles-dickens_bleak-house", "dickens", "bleak-house", "Bleak House", 1853, None),
+    ("leo-tolstoy_war-and-peace_louise-maude_aylmer-maude", "tolstoy", "war-and-peace", "War and Peace", 1869,
+     "Louise and Aylmer Maude"),
+    ("leo-tolstoy_anna-karenina_constance-garnett", "tolstoy", "anna-karenina", "Anna Karenina", 1878, "Constance Garnett"),
+    ("marcel-proust_in-search-of-lost-time_c-k-scott-moncrieff", "proust", "in-search-of-lost-time",
+     "In Search of Lost Time", 1913, "C. K. Scott Moncrieff"),
+    ("james-joyce_ulysses", "joyce", "ulysses", "Ulysses", 1922, None),
 ]
+
+# Ulysses is printed without chapter titles. These are the names Joyce used for the episodes himself.
+CHAPTER_NAMES = {"ulysses": [
+    "Telemachus", "Nestor", "Proteus", "Calypso", "Lotus Eaters", "Hades", "Aeolus", "Lestrygonians",
+    "Scylla and Charybdis", "Wandering Rocks", "Sirens", "Cyclops", "Nausicaa", "Oxen of the Sun", "Circe",
+    "Eumaeus", "Ithaca", "Penelope"]}
 
 # --- Project Gutenberg --------------------------------------------------------------------
 
@@ -301,6 +319,128 @@ def roman(n):
     return out
 
 
+def njal(level, text, st):
+    m = re.fullmatch(r"CHAPTER ([IVXLC]+)\.?", text)
+    if m:
+        st["chapter"] = m.group(1)
+        return None
+    if level == 3 and st.get("chapter") and text != "FOOTNOTES:":
+        return 0, H(title_case(text), "Chapter", st.pop("chapter"))
+    return None if level == 4 else "skip"
+
+
+def maxims(level, text, st):
+    parts = {"REFLECTIONS; OR, SENTENCES AND MORAL MAXIMS": "Maxims", "THE FIRST SUPPLEMENT": "First Supplement",
+             "SECOND SUPPLEMENT.": "Second Supplement", "THIRD SUPPLEMENT": "Third Supplement"}
+    if text in parts:
+        return 0, H(parts[text])
+    if text.startswith("REFLECTIONS ON VARIOUS"):
+        st["essays"] = True
+        return 0, H("Reflections on Various Subjects")
+    if st.get("essays") and level == 3:
+        n, _, title = text.partition(". ")
+        return 1, H(title.strip("."), "", n)
+    if text.startswith("REFLECTIONS, EXTRACTED"):
+        return None
+    return "text" if text.startswith("Our virtues") else "skip"
+
+
+def one_maxim_each(units):
+    """A unit to a maxim, without the translators' comments and parallels printed between them."""
+    out = []
+    for u in units:
+        if len(u.path) > 1:
+            out.append(u)
+            continue
+        epigraph = None
+        for b, p in zip(u.blocks, u.plain):
+            if b.startswith("<h4>"):
+                epigraph = b
+            m = re.match(r"(\d+|[IVXLC]+|4ll)\.\s?—\s*", p)
+            if not m:
+                continue
+            b = re.sub(r"\s*\[.*", "</p>", b, flags=re.S)
+            b = re.sub(r"[{}*]", "", b).replace(m.group(), "", 1)
+            p = re.sub(r"[{}*]", "", re.sub(r"\s*\[.*", "", p, flags=re.S))[m.end():]
+            v = type(u)(path=[*u.path, (f"{u.path[0][0]}-{m.group(1)}", H(ordinal=m.group(1).replace("l", "1")))],
+                        blocks=[b], plain=[p], words=[len(p.split())])
+            if epigraph:
+                v.blocks.insert(0, f"<p><i>{epigraph[4:-5]}</i></p>"); v.plain.insert(0, ""); v.words.insert(0, 0)
+                epigraph = None
+            out.append(v)
+    return out
+
+
+def life_is_a_dream(level, text, st):
+    n = text.strip(".").split()[-1]
+    if level == 1:
+        return 0, H("", "Act", {"FIRST": "I", "SECOND": "II", "THIRD": "III"}[n])
+    return 1, H("", "Scene", n)
+
+
+def religio_medici(level, text, st):
+    if text == "RELIGIO MEDICI":
+        st["on"] = True
+        return 0, H("The First Part")
+    if text == "TO THE READER" and not st.get("on"):
+        return 0, H("To the Reader")
+    if text == "THE SECOND PART" and st.get("on"):
+        return 0, H("The Second Part")
+    return "skip"
+
+
+def browne_sections(units):
+    """A unit to each of Browne's numbered sections, which the edition prints as "SECT.12"."""
+    out = []
+    for u in units:
+        now = u
+        if not any(re.match(r"SECT\.", p, re.I) for p in u.plain):
+            if u.path[0][1].title == "To the Reader":
+                out = [u]                      # the one just before the text; others belong to other works
+            continue
+        for b, p, w in zip(u.blocks, u.plain, u.words):
+            m = re.fullmatch(r"SECT\. ?(\d+)", p, re.I)
+            if m:
+                now = type(u)(path=[*u.path, (f"{u.path[0][0]}-{m.group(1)}", H(ordinal=m.group(1)))])
+                out.append(now)
+            elif p == "FINIS":
+                break
+            else:
+                now.blocks.append(b); now.plain.append(p); now.words.append(w)
+                now.notes += [n for n in u.notes if f"[{n[0]}]" in b and n not in now.notes]
+    return out
+
+
+def without_next_title_page(units):
+    """Urn Burial was printed with The Garden of Cyrus, whose title page follows its last line."""
+    last = units[-1]
+    end = last.plain.index("THE GARDEN OF CYRUS") if "THE GARDEN OF CYRUS" in last.plain else len(last.plain)
+    del last.blocks[end:], last.plain[end:], last.words[end:]
+    return units
+
+
+def urn_burial(level, text, st):
+    if text == "TO MY WORTHY AND HONOURED FRIEND" and not st.get("dedicated"):
+        st["dedicated"] = True
+        return 0, H("To My Worthy and Honoured Friend Thomas Le Gros")
+    if text.startswith("HYDRIOTAPHIA: URNE"):
+        st["on"] = True
+        return None
+    m = re.fullmatch(r"CHAPTER ([IV]+)", text)
+    if m and st.get("on"):
+        return 0, H("", "Chapter", m.group(1))
+    st["on"] = False
+    return "skip"
+
+
+def lost_lady(level, text, st):
+    m = re.fullmatch(r"PART (ONE|TWO)", text)
+    if m:
+        st["on"] = True
+        return 0, H(f"Part {m.group(1).title()}")
+    return (1, H("", "Chapter", text)) if st.get("on") and numeral(text) else "skip"
+
+
 SAUNDERS = "T. Bailey Saunders"
 
 PG_BOOKS = [
@@ -370,6 +510,18 @@ PG_BOOKS = [
          translator="Thomas Common", finish=named_aphorisms, heading=gay_science),
     dict(number=19322, author="nietzsche", id="the-antichrist", title="The Antichrist", year=1888,
          translator="H. L. Mencken", heading=antichrist),
+    # from here on, chapters are kept whole
+    dict(number=17919, author="sagas", id="the-story-of-burnt-njal", title="The Story of Burnt Njal", year=1280,
+         translator="George Webbe Dasent", heading=njal),
+    dict(number=6363, author="calderon", id="life-is-a-dream", title="Life Is a Dream", year=1635,
+         translator="Denis Florence MacCarthy", play=True, kind="drama", heading=life_is_a_dream),
+    dict(number=39960, author="browne", id="religio-medici", title="Religio Medici", year=1643, translator=None,
+         heading=religio_medici, finish=browne_sections),
+    dict(number=39962, author="browne", id="urn-burial", title="Urn Burial", year=1658, translator=None, heading=urn_burial,
+         finish=without_next_title_page),
+    dict(number=9105, author="la-rochefoucauld", id="maxims", title="Maxims", year=1665,
+         translator="J. W. Willis Bund and J. Hain Friswell", heading=maxims, finish=one_maxim_each),
+    dict(number=65636, author="cather", id="a-lost-lady", title="A Lost Lady", year=1923, translator=None, heading=lost_lady),
 ]
 
 HUMAN = ["First and Last Things", "The History of the Moral Sentiments", "The Religious Life",

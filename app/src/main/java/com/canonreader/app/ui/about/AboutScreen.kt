@@ -46,7 +46,7 @@ fun AboutScreen(onBack: () -> Unit) {
         ) {
             Text("The Canon", style = MaterialTheme.typography.headlineSmall)
             Para(
-                "Seventeen authors from Homer to Nietzsche, in short passages and in whole " +
+                "Thirty authors from Homer to Joyce, in short passages and in whole " +
                     "books read a part at a time. Up to three books can be on the go. Each waits at the part " +
                     "you're up to for as long as you like, and finishing a part brings the next book forward. " +
                     "Below them are four books at random, each at the first part you haven't read. Finish them and four more come, or shuffle for another set.",
@@ -54,14 +54,15 @@ fun AboutScreen(onBack: () -> Unit) {
             Heading("What's changed, and what hasn't")
             Para(
                 "Not a word of the text. Each post is a passage cut at the author's own boundaries: a section, " +
-                    "an aphorism, a scene, a sonnet, or, for long chapters, a run of whole paragraphs or speeches. " +
+                    "an aphorism, a scene, a sonnet or a chapter. In the first " +
+                    "works added, long chapters are divided between whole paragraphs or speeches; in the rest they are never cut, however long. " +
                     "Headlines are the author's own headings where they exist, and otherwise the passage's opening " +
                     "words. The line under each headline says where the passage sits in the work.",
             )
             Heading("Where the text comes from")
             Para(
                 "Most texts are the Standard Ebooks editions. Montaigne, Bacon, Goethe, Schopenhauer, Mill's " +
-                    "Utilitarianism, Hume's Dialogues and essays, and most of Nietzsche come from Project Gutenberg. " +
+                    "Utilitarianism, Hume's Dialogues and essays, Njal, Calderón, Browne, La Rochefoucauld, Cather and most of Nietzsche come from Project Gutenberg. " +
                     "All are in the public domain in the United States. Each work's translator is named beside it. " +
                     "Editors' introductions and the translators' own " +
                     "essays are left out; authors' prefaces and appendices are kept, as are their notes, at the foot " +

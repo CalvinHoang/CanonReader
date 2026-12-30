@@ -64,7 +64,7 @@ def words_of_source(el, repo, out):
         pass
 
 
-def source_words(repo, root_filter=None):
+def source_words(repo, root_filter=None, arguments=False):
     out = []
     for path in build.spine_files(repo):
         doc = etree.parse(path)
@@ -77,11 +77,11 @@ def source_words(repo, root_filter=None):
                     if root_filter(el):
                         words_of_source_tail_safe(el, repo, out)
             else:
-                words_of_source_tail_safe(top, repo, out)
+                words_of_source_tail_safe(top, repo, out, arguments)
     return out
 
 
-def words_of_source_tail_safe(el, repo, out):
+def words_of_source_tail_safe(el, repo, out, arguments=False):
     # lxml keeps text after a child in child.tail; walk explicitly to keep order right
     def walk(e):
         name = build.local(e)
@@ -104,6 +104,9 @@ def words_of_source_tail_safe(el, repo, out):
                 if build.local(c) in build.BLOCK_TAGS or build.local(c) in ("section", "article"):
                     break
             skip_self = lead is e
+            if skip_self and arguments:
+                for p in build.bridgeheads(e):
+                    walk(p)
         if name == "a" and ("noteref" in t or "backlink" in t):
             skip_self = True
         if not skip_self:
@@ -252,14 +255,26 @@ EXPECTED = {
     "thoughts-out-of-season": (0, 1),         # the transcriber's note
     "human-all-too-human": (1, 0),            # "ithemselves"
     "human-all-too-human-ii": (1, 0),         # "mis deeds 117"
+    "the-story-of-burnt-njal": (2, 0),        # "be" misread for "he"
+    "life-is-a-dream": (0, 3),                # the headings of the acts
+    # the note marks and marginal notes fall differently in the two editions; the rest are the headings, two
+    # variant readings, and the other works in the same volumes
+    "religio-medici": (0, 4),
+    "urn-burial": (2, 4),
+    # corrections to the edition ("secre{t}"), and the translators' comments between the maxims
+    "maxims": (5, 114),
     "the-antichrist": (0, 1),                 # the byline
 }
+
+
+# works whose chapters open with the author's own summary
+WITH_ARGUMENTS = {"don-quixote", "gullivers-travels", "castle-rackrent", "in-search-of-lost-time"}
 
 
 def check_added_se(entry):
     repo, _, wid, *_ = entry
     db = sqlite3.connect(os.path.join(build.OUT_DIR, "canon.db"))
-    return wid, source_words(repo), post_words(db, wid)
+    return wid, source_words(repo, arguments=wid in WITH_ARGUMENTS), post_words(db, wid)
 
 
 def main():

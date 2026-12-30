@@ -47,6 +47,7 @@ import androidx.glance.text.TextStyle
 import com.canonreader.app.MainActivity
 import com.canonreader.app.R
 import com.canonreader.app.data.FrontRow
+import com.canonreader.app.domain.timeLabel
 
 /**
  * Scrollable home-screen widget with the front page: the books on the go and the passages.
@@ -247,7 +248,7 @@ private fun FeedWidgetRow(
             val meta = listOfNotNull(
                 post.author.takeIf { it.isNotBlank() },
                 post.source.takeIf { it.isNotBlank() },
-                "${post.minutes} min",
+                timeLabel(post.minutes),
             ).joinToString(" · ")
             Text(
                 text = meta,

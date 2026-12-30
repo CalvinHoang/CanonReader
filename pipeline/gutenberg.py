@@ -212,6 +212,10 @@ class HtmlReader(Reader):
         cls = set((c.get("class") or "").split())
         if c.tag in DROP or cls & PAGE_CLASSES:
             return ""
+        if any(k.startswith("sidenote") for k in cls):         # Browne's own notes in the margin
+            key = f"side{len(self.notes)}"
+            self.notes[key] = smart(squash(self.inline(c)))
+            return self.ref(key) + " "
         if c.tag == "br":
             return "<br/>"
         if c.tag == "a":
@@ -411,6 +415,69 @@ class TextReader(Reader):
         self.add_block(s, "blockquote" if indented else "p")
 
 
+class PlayReader(Reader):
+    """A plain-text play: acts, scenes, NAME.  speech, [directions] and [footnote] paragraphs."""
+
+    SPEAKER = re.compile(r"([A-Z]{2,}(?: [A-Z]{2,})*|A S[A-Z]+)(?: ?[\[(]([^\])]*)[\])])?(?:[.:]\s+|\s{2,}|(?<=\])\s)(?=\S)")
+
+    def __init__(self, number):
+        super().__init__(number)
+        raw = open(os.path.join(self.dir, f"{number}.txt"), encoding="cp1252").read().replace("\r", "")
+        raw = re.split(r"End of (?:the )?Project Gutenberg", raw[raw.index("ACT THE FIRST."):])[0]
+        self.pending = []
+        setting, before, in_scene = [], True, False
+        for para in re.split(r"\n\s*\n", raw):
+            para = para.strip()
+            if not re.search(r"\w", para):
+                continue
+            head = re.fullmatch(r"(?:ACT THE|SCENE) \w+\.", para)
+            if head:
+                self.events.append(("h", 1 if para.startswith("ACT") else 2, para, []))
+                before, in_scene = True, para.startswith("SCENE")
+                if in_scene:
+                    self.events += setting
+                    setting = []
+                continue
+            note = re.match(r"\**\[footnote\] *\**", para)
+            if note:
+                self.note(self.line(para[note.end():].replace("\n", " ")))
+                continue
+            said = self.SPEAKER.match(para)
+            if said:
+                before = False
+                name = " ".join(w.capitalize() for w in said.group(1).split())
+                direction = f" <i>{self.line(said.group(2).strip(' .'))}</i>" if said.group(2) else ""
+                rows = para[said.end():].split("\n")
+                h = f"<b>{name}</b>{direction}<br/>" + "<br/>".join(self.line(r) for r in rows)
+            elif before or re.fullmatch(r"\[[^\]]*\]?", para):
+                if para == para.upper():
+                    para = title_case(para) + "."
+                h = f"<i>{re.sub('</?i>', '', self.line(para.strip('[]').replace(chr(10), ' ')))}</i>"
+            else:
+                h = "<br/>".join(self.line(r) for r in para.split("\n"))
+            n = len(self.events)
+            self.add_block(h)
+            if not in_scene:
+                setting += self.events[n:]
+                del self.events[n:]
+
+    @staticmethod
+    def line(s):
+        s = re.sub(r"\[([^\]]*)(?:\]|$)", r"<i>[\1]</i>", html.escape(re.sub(r"\s+", " ", s.strip()), quote=False))
+        return s.replace(" -- ", "—").replace(" --", "—").replace("-- ", "—")
+
+    def note(self, text):
+        """The note belongs to the last starred word not yet given one."""
+        i = max(i for i, e in enumerate(self.events) if e[0] == "b" and "*" in e[1])
+        kind, h, plain, refs = self.events[i]
+        key = f"n{len(self.notes)}"
+        self.notes[key] = smart(text)
+        self.pending = []
+        mark = self.ref(key)
+        self.events[i] = (kind, re.sub(r"\*+", mark, h, count=1), plain.replace("*", ""), refs + self.pending)
+        self.pending = []
+
+
 # ---------------------------------------------------------------------------
 # From events to Units
 # ---------------------------------------------------------------------------
@@ -469,7 +536,7 @@ def units(reader, book, Unit, count_words):
                 unit.words.append(0)
                 unit.notes.extend(ev[3])
             continue
-        if not on:
+        if not on or ev[2] == "Footnotes":
             continue
         _, h, plain, refs = ev
         if held:

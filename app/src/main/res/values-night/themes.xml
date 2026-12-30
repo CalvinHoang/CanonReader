@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Chrome-free system theme; all real theming happens in Compose (CanonTheme). -->
+    <style name="Theme.Canon" parent="android:Theme.Material.NoActionBar">
+        <!-- Matches DarkColors.background so the starting window stays dark. -->
+        <item name="android:windowBackground">@color/canon_night</item>
+    </style>
+</resources>

@@ -35,6 +35,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -43,7 +44,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.canonreader.app.domain.Neighbour
 import com.canonreader.app.domain.Post
 import com.canonreader.app.domain.readingMinutes
-import com.canonreader.app.domain.toDisplayString
 import com.canonreader.app.ui.components.ErrorState
 import com.canonreader.app.ui.components.GiltRule
 import com.canonreader.app.ui.components.HtmlContent
@@ -170,15 +170,20 @@ private fun PostDetailPage(
         val isRead by viewModel.isRead.collectAsStateWithLifecycle()
         val listState = androidx.compose.foundation.lazy.rememberLazyListState()
         ReachedEndEffect(post.id, listState, endIndex = SOURCE_CREDIT_INDEX, onReached = viewModel::markRead)
+        val isAtPlace = rememberReadingPlace(post.id, listState, state.place, state.isStale, viewModel::savePlace)
 
         SelectionClearProvider(clearKey = id) {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.padding(innerPadding).fillMaxSize(),
+                // Hidden for the moment it takes to scroll to the reader's place.
+                modifier = Modifier.padding(innerPadding).fillMaxSize().alpha(if (isAtPlace) 1f else 0f),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item {
-                    PostHeader(post = post, onOpenWork = onOpenWork, onOpenAuthor = onOpenAuthor)
+                    Column {
+                        PostHeader(post = post, onOpenWork = onOpenWork, onOpenAuthor = onOpenAuthor)
+                        if (state.recap.isNotBlank()) Recap(state.recap)
+                    }
                 }
                 item {
                     HtmlContent(
@@ -223,6 +228,21 @@ private fun PostDetailPage(
     }
 }
 
+/** The last lines of the previous part, for a book picked up after a while. */
+@Composable
+private fun Recap(lines: String) {
+    Column(Modifier.padding(horizontal = 16.dp).padding(top = 20.dp)) {
+        Text("Where you left off", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        Text(
+            lines,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
+        )
+        HorizontalDivider()
+    }
+}
+
 @Composable
 private fun PostHeader(
     post: Post,
@@ -246,10 +266,7 @@ private fun PostHeader(
             modifier = Modifier.clickable { onOpenAuthor(post.authorId) },
         )
         Text(
-            text = listOfNotNull(
-                post.publishedAt?.toDisplayString(),
-                "${readingMinutes(post.words)} min read",
-            ).joinToString(" · "),
+            text = "${readingMinutes(post.words)} min read",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -310,6 +327,7 @@ private fun ContinueCard(
 
 /** Position of the source credit in the list: header, body, credit. */
 private const val SOURCE_CREDIT_INDEX = 2
+internal const val TEXT_INDEX = 1
 
 private fun sourceCredit(post: Post): String = buildString {
     append(post.workTitle)

@@ -11,11 +11,10 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import com.canonreader.app.MainActivity
 import com.canonreader.app.R
+import com.canonreader.app.data.FrontPage
 import com.canonreader.app.data.PicksRepository
-import com.canonreader.app.data.ReadStore
 import com.canonreader.app.data.preferences.ThemeMode
 import com.canonreader.app.data.preferences.ThemePreferences
-import com.canonreader.app.domain.readingMinutes
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -28,14 +27,14 @@ import java.time.format.DateTimeFormatter
 @EntryPoint
 @InstallIn(SingletonComponent::class)
 interface FeedProviderEntryPoint {
+    fun frontPage(): FrontPage
     fun picksRepository(): PicksRepository
-    fun readStore(): ReadStore
     fun themePreferences(): ThemePreferences
 }
 
 /**
  * Read-only ContentProvider implementing the Lunar Home native reader feed contract.
- * Exposes the masthead and the page's look (/meta), the picks that are out, today's first
+ * Exposes the masthead and the page's look (/meta), the front page's books and passages
  * (/posts), their paintings (/image/<file>), which /posts points to in image_uri, and the
  * look's fonts (/font/<file>). The contract is in lunar-home's docs/reader-feeds.md.
  */
@@ -98,24 +97,26 @@ class CanonFeedProvider : ContentProvider() {
                 "reading_minutes",
                 "open_extra_key",
                 "image_uri",
+                "section",
             ),
         )
-        val readIds = ep.readStore().readIds()
-        val picks = runCatching { runBlocking { ep.picksRepository().out() } }.getOrDefault(emptyList())
-        for (pick in picks.drop(offset).take(limit)) {
+        val rows = runCatching { runBlocking { ep.frontPage().rows() } }.getOrDefault(emptyList())
+        for (row in rows.drop(offset).take(limit)) {
             cursor.addRow(
                 arrayOf<Any?>(
-                    pick.id,
-                    pick.hook,
-                    "",
-                    pick.authorName,
-                    pick.workTitle,
+                    row.id,
+                    row.title,
+                    row.excerpt,
+                    row.author,
+                    row.source,
                     "",
                     0,
-                    if (pick.id in readIds) 1 else 0,
-                    readingMinutes(pick.words),
+                    // What has been read is no longer on the front page, and a book may be on its second reading.
+                    0,
+                    row.minutes,
                     MainActivity.EXTRA_OPEN_POST_ID,
-                    "content://$AUTHORITY/$PATH_IMAGE/${pick.image}",
+                    if (row.image.isBlank()) "" else "content://$AUTHORITY/$PATH_IMAGE/${row.image}",
+                    row.section,
                 ),
             )
         }

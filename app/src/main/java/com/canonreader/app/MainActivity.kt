@@ -12,27 +12,26 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.canonreader.app.data.preferences.ThemeMode
-import com.canonreader.app.notifications.PendingOpenHolder
 import com.canonreader.app.ui.navigation.CanonApp
 import com.canonreader.app.ui.theme.CanonTheme
 import com.canonreader.app.ui.theme.ThemeViewModel
 import dagger.hilt.android.AndroidEntryPoint
-import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
     private val themeViewModel: ThemeViewModel by viewModels()
 
-    @Inject
-    lateinit var pendingOpenHolder: PendingOpenHolder
+    private val launchViewModel: LaunchViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        captureNotificationTarget(intent)
+        // A restored activity still has its old intent; its place is already saved.
+        if (savedInstanceState == null) openTarget(intent)
         // The oxblood ribbon sits under the status bar in both themes, so its icons stay light.
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT))
         setContent {
@@ -44,7 +43,8 @@ class MainActivity : ComponentActivity() {
             }
             CanonTheme(darkTheme = darkTheme) {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    CanonApp(pendingOpenHolder)
+                    val launch by launchViewModel.launch.collectAsStateWithLifecycle()
+                    key(launch.serial) { CanonApp(startRoute = launch.route, onExit = ::finish) }
                 }
             }
         }
@@ -52,14 +52,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        captureNotificationTarget(intent)
+        if (!openTarget(intent)) launchViewModel.openFrontPage()
     }
 
-    private fun captureNotificationTarget(intent: Intent?) {
-        if (intent == null || !intent.hasExtra(EXTRA_OPEN_POST_ID)) return
-        val id = intent.getLongExtra(EXTRA_OPEN_POST_ID, -1L)
-        if (id >= 0) pendingOpenHolder.set(id)
-        intent.removeExtra(EXTRA_OPEN_POST_ID)
+    /** Opens the passage [intent] names, if any. */
+    private fun openTarget(intent: Intent?): Boolean {
+        val id = intent?.getLongExtra(EXTRA_OPEN_POST_ID, -1L) ?: -1L
+        if (id >= 0) launchViewModel.open(id)
+        return id >= 0
     }
 
     companion object {

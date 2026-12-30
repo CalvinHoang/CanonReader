@@ -2,15 +2,22 @@
 
 # Canon
 
-**Plato, Shakespeare, Hume, Mill, William James and Nietzsche, read like a blog.**
+**Plato, Shakespeare, Hume, Mill, William James and Nietzsche, a passage at a time.**
 
 </div>
 
-Canon is an Android app built from [Marginal Reader](https://github.com/CalvinHoang/MarginalReader). It keeps Marginal Reader's reading experience (the feed, native post typography, swipe between posts, explore, saved, dark mode), but the posts are passages from six authors' works rather than a website's feed.
+Canon is an Android app built from [Marginal Reader](https://github.com/CalvinHoang/MarginalReader). It keeps Marginal Reader's reading experience (native post typography, swipe between posts, explore, saved, dark mode), but the posts are passages from six authors' works rather than a website's feed.
 
 ## The front page
 
-The app opens on **picks**: 30 short, self-contained passages (most take one to three minutes), each with a painting and a line from the passage as its headline. Two new ones come out each day, and after 15 days they go round again. From a pick you can open the section it was cut from, or start the work at the beginning.
+**Books** come first. Up to three can be on the go, each showing only the part you're up to ("Apology, part 3 of 8").
+
+- A part waits until it is read, however long that takes. There is no schedule to fall behind.
+- Finishing a part sends its book to the back and brings the next one to the top. You can also just keep reading.
+- An unfinished part opens where you stopped. After a week away it opens a few lines earlier, or, at the start of a part, with the last lines of the one before.
+- Start a book from its page in the library, from a passage, or from the short ones the front page suggests. Putting one down keeps its place.
+
+Below them are four **passages** from a list of 30, each self-contained (most take one to three minutes), with a painting and a line from the text as its headline. One you finish is replaced the next day, and one you ignore for three days gives way to another.
 
 `pipeline/picks.py` holds the list. It cuts each passage out of `canon.db`, stops if a boundary or headline isn't in the text word for word, and fetches the paintings from The Met's Open Access collection (public domain). To add picks, append to the list, because a pick's id is its position:
 
@@ -19,11 +26,11 @@ pip install pillow
 python3 pipeline/picks.py
 ```
 
-Lunar Home's left page shows the same picks through `CanonFeedProvider`.
+Lunar Home's left page shows the same books and passages through `CanonFeedProvider`.
 
-## The archive
+## The library
 
-Behind the picks is everything, reached with **Browse the full archive**. Every author "blogs" through their works in order. A few posts come out each day, interleaved across the six authors in proportion to how much each wrote, so the whole cast stays on the blog until the end. At the default six posts a day, the full run is about 14 months.
+Everything else is under **Explore**: every author, every work in reading order, and full-text search.
 
 ## What's in it
 
@@ -64,17 +71,6 @@ python3 verify.py       # word-for-word check against the sources
 ```
 
 After rebuilding, bump `versionCode` in `app/build.gradle.kts`. The app reinstalls its copy of the database whenever the version code changes.
-
-## The publishing calendar
-
-This applies to the archive.
-
-- Posts come out between 6:30 am and 9:30 pm, spread evenly.
-- A new install starts with three days of backlog so the blog doesn't open empty.
-- **Settings → Publishing** sets 3, 6, 10 or 20 posts a day. Changing it keeps everything already published.
-- **Unlock everything** opens the whole archive now, dated as if the blog had just finished. Turn it off to return to the daily schedule. The schedule keeps running underneath.
-- Inside a post, "Next in *work*" continues the work in order. Works can be read straight through, ahead of the calendar.
-- Optional notifications announce new posts. They need no network, because the calendar is computed on the device.
 
 ## Building the app
 

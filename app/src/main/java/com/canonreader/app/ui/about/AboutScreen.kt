@@ -46,9 +46,9 @@ fun AboutScreen(onBack: () -> Unit) {
         ) {
             Text("The Canon", style = MaterialTheme.typography.headlineSmall)
             Para(
-                "Six writers, read the way you read a blog. Plato, Shakespeare, Hume, Mill, William James " +
-                    "and Nietzsche each post through their works in order, a few times a day, interleaved " +
-                    "in proportion to how much they wrote, so the whole cast stays on the blog until the end.",
+                "Plato, Shakespeare, Hume, Mill, William James and Nietzsche, in short passages and in whole " +
+                    "books read a part at a time. Up to three books can be on the go. Each waits at the part " +
+                    "you're up to for as long as you like, and finishing a part brings the next book forward.",
             )
             Heading("What's changed, and what hasn't")
             Para(

@@ -1,6 +1,7 @@
 package com.canonreader.app.ui.navigation
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -30,14 +31,12 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.canonreader.app.data.PicksRepository
-import com.canonreader.app.notifications.PendingOpenHolder
 import com.canonreader.app.ui.about.AboutScreen
 import com.canonreader.app.ui.author.AuthorScreen
 import com.canonreader.app.ui.explore.ExploreScreen
@@ -76,22 +75,32 @@ private val bottomTabs = listOf(
     BottomTab(Routes.SAVED, "Saved", Icons.Filled.Bookmarks),
 )
 
+/**
+ * [startRoute] is the passage the app was opened to show, or null for the front page.
+ * Leaving a start route calls [onExit]: there is nothing of ours to go back to.
+ */
 @Composable
-fun CanonApp(pendingOpenHolder: PendingOpenHolder) {
+fun CanonApp(startRoute: String?, onExit: () -> Unit) {
     val navController = rememberNavController()
-    val pendingPostId by pendingOpenHolder.pendingPostId.collectAsStateWithLifecycle()
-
-    LaunchedEffect(pendingPostId) {
-        pendingPostId?.let { id ->
-            val route = if (PicksRepository.isPick(id)) Routes.pick(id) else Routes.post(id)
-            navController.navigate(route) { launchSingleTop = true }
-            pendingOpenHolder.consume()
+    val onBack: () -> Unit = {
+        // Ignores a second tap while the first is still animating.
+        if (navController.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) {
+            if (navController.previousBackStackEntry == null) onExit() else navController.popBackStack()
         }
+    }
+
+    // Android would only move a finished passage to the background, and the app icon would
+    // then keep coming back to it. The NavHost's own handler runs first while it has a stack.
+    BackHandler(enabled = startRoute != null, onBack = onExit)
+
+    // Reading on takes the place of what was just read, so Back still leaves in one step.
+    val readOn: (String) -> Unit = { route ->
+        val current = navController.currentDestination?.id
+        navController.navigate(route) { if (current != null) popUpTo(current) { inclusive = true } }
     }
 
     val openPost: (Long) -> Unit = { id -> navController.navigate(Routes.post(id)) }
     val openPick: (Long) -> Unit = { id -> navController.navigate(Routes.pick(id)) }
-    val openArchive: () -> Unit = { navController.navigate(Routes.posts(ListKind.ARCHIVE, "all", "The Archive")) }
     val openAuthor: (String) -> Unit = { id -> navController.navigate(Routes.author(id)) }
     val openWork: (String, String) -> Unit = { workId, title ->
         navController.navigate(Routes.posts(ListKind.WORK, workId, title))
@@ -100,11 +109,10 @@ fun CanonApp(pendingOpenHolder: PendingOpenHolder) {
     val openAbout: () -> Unit = { navController.navigate(Routes.ABOUT) }
     val openSaved: () -> Unit = { navController.navigate(Routes.SAVED) }
 
-    NavHost(navController = navController, startDestination = Routes.HOME) {
+    NavHost(navController = navController, startDestination = startRoute ?: Routes.HOME) {
         composable(Routes.HOME) {
             HomeTabs(
                 onOpenPick = openPick,
-                onOpenArchive = openArchive,
                 onOpenPost = openPost,
                 onOpenAuthor = openAuthor,
                 onSearch = { query ->
@@ -117,25 +125,24 @@ fun CanonApp(pendingOpenHolder: PendingOpenHolder) {
         }
         composable(Routes.SAVED) {
             SavedScreen(
-                onBack = { navController.popBackStack() },
+                onBack = onBack,
                 onOpenPost = openPost,
                 onOpenSettings = openSettings,
                 onOpenAbout = openAbout,
             )
         }
         composable(Routes.ABOUT) {
-            AboutScreen(onBack = { navController.popBackStack() })
+            AboutScreen(onBack = onBack)
         }
         composable(Routes.SETTINGS) {
-            SettingsScreen(onBack = { navController.popBackStack() })
+            SettingsScreen(onBack = onBack)
         }
         composable(
             route = Routes.AUTHOR,
             arguments = listOf(navArgument("authorId") { type = NavType.StringType }),
         ) {
             AuthorScreen(
-                onBack = { navController.popBackStack() },
-                onOpenAuthorPosts = { id, name -> navController.navigate(Routes.posts(ListKind.AUTHOR, id, name)) },
+                onBack = onBack,
                 onOpenWork = openWork,
                 onOpenSettings = openSettings,
                 onOpenAbout = openAbout,
@@ -150,7 +157,7 @@ fun CanonApp(pendingOpenHolder: PendingOpenHolder) {
             ),
         ) {
             PostListScreen(
-                onBack = { navController.popBackStack() },
+                onBack = onBack,
                 onOpenPost = openPost,
                 onOpenSettings = openSettings,
                 onOpenAbout = openAbout,
@@ -161,9 +168,9 @@ fun CanonApp(pendingOpenHolder: PendingOpenHolder) {
             arguments = listOf(navArgument("id") { type = NavType.LongType }),
         ) {
             PickScreen(
-                onBack = { navController.popBackStack() },
+                onBack = onBack,
                 onOpenPost = openPost,
-                onOpenPick = openPick,
+                onOpenPick = { readOn(Routes.pick(it)) },
             )
         }
         composable(
@@ -171,8 +178,8 @@ fun CanonApp(pendingOpenHolder: PendingOpenHolder) {
             arguments = listOf(navArgument("id") { type = NavType.LongType }),
         ) {
             PostDetailScreen(
-                onBack = { navController.popBackStack() },
-                onOpenPost = openPost,
+                onBack = onBack,
+                onOpenPost = { readOn(Routes.post(it)) },
                 onOpenWork = openWork,
                 onOpenAuthor = openAuthor,
                 onOpenSettings = openSettings,
@@ -189,7 +196,6 @@ fun CanonApp(pendingOpenHolder: PendingOpenHolder) {
 @Composable
 private fun HomeTabs(
     onOpenPick: (Long) -> Unit,
-    onOpenArchive: () -> Unit,
     onOpenPost: (Long) -> Unit,
     onOpenAuthor: (String) -> Unit,
     onSearch: (String) -> Unit,
@@ -247,7 +253,8 @@ private fun HomeTabs(
             when (bottomTabs[page].route) {
                 Routes.FEED -> FeedScreen(
                     onOpenPick = onOpenPick,
-                    onOpenArchive = onOpenArchive,
+                    onOpenPost = onOpenPost,
+                    onOpenLibrary = { scope.launch { pagerState.animateScrollToPage(1) } },
                     onOpenSaved = showSavedTab,
                     onOpenSettings = onOpenSettings,
                     onOpenAbout = onOpenAbout,

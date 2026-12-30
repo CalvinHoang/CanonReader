@@ -13,23 +13,14 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Everything the screens read: the feed, authors, works, search and single posts,
- * always filtered to what the publishing calendar has released (or everything, when
- * the archive is unlocked).
+ * Everything the screens read from the bundled texts: authors, works, search and single posts.
  */
 @Singleton
 class CanonRepository @Inject constructor(
     private val database: CanonDatabase,
-    private val drip: DripSchedule,
 ) {
-    private data class AuthorMeta(val id: String, val name: String, val years: String, val note: String,
-                                  val postCount: Int, val words: Int)
-
-    private data class WorkMeta(val id: String, val authorId: String, val title: String, val year: Int?,
-                                val translator: String?, val postCount: Int, val words: Int)
-
-    @Volatile private var authorsMeta: List<AuthorMeta>? = null
-    @Volatile private var worksMeta: List<WorkMeta>? = null
+    @Volatile private var authorsMeta: List<Author>? = null
+    @Volatile private var worksMeta: List<Work>? = null
     @Volatile private var totalPosts: Int = -1
 
     private suspend fun <T> read(block: (SQLiteDatabase) -> T): T {
@@ -41,16 +32,16 @@ class CanonRepository @Inject constructor(
     private suspend fun ensureMeta() {
         if (authorsMeta != null && worksMeta != null && totalPosts >= 0) return
         read { db ->
-            val authors = mutableListOf<AuthorMeta>()
+            val authors = mutableListOf<Author>()
             db.rawQuery("SELECT id, name, years, note, post_count, words FROM authors ORDER BY sort", null).use { c ->
                 while (c.moveToNext()) {
-                    authors += AuthorMeta(c.getString(0), c.getString(1), c.getString(2), c.getString(3), c.getInt(4), c.getInt(5))
+                    authors += Author(c.getString(0), c.getString(1), c.getString(2), c.getString(3), c.getInt(4), c.getInt(5))
                 }
             }
-            val works = mutableListOf<WorkMeta>()
+            val works = mutableListOf<Work>()
             db.rawQuery("SELECT id, author_id, title, year, translator, post_count, words FROM works ORDER BY sort", null).use { c ->
                 while (c.moveToNext()) {
-                    works += WorkMeta(
+                    works += Work(
                         id = c.getString(0),
                         authorId = c.getString(1),
                         title = c.getString(2),
@@ -73,27 +64,9 @@ class CanonRepository @Inject constructor(
         return totalPosts
     }
 
-    /** Number of posts visible now; posts with id below this are readable. */
-    suspend fun visibleCount(): Int = drip.visible(total())
-
     // --- Lists -----------------------------------------------------------------------
 
-    /** The blog: newest first. */
-    suspend fun feedPage(offset: Int, limit: Int): List<Post> {
-        val visible = visibleCount()
-        return listQuery("WHERE id < $visible ORDER BY id DESC LIMIT $limit OFFSET $offset", emptyArray())
-    }
-
-    /** One author's posts, newest first. */
-    suspend fun authorPage(authorId: String, offset: Int, limit: Int): List<Post> {
-        val visible = visibleCount()
-        return listQuery(
-            "WHERE author_id = ? AND id < $visible ORDER BY id DESC LIMIT $limit OFFSET $offset",
-            arrayOf(authorId),
-        )
-    }
-
-    /** One work's posts in reading order, all of them: opening a work is choosing to read ahead. */
+    /** One work's posts in reading order. */
     suspend fun workPage(workId: String, offset: Int, limit: Int): List<Post> {
         return listQuery(
             "WHERE work_id = ? ORDER BY work_seq ASC LIMIT $limit OFFSET $offset",
@@ -101,20 +74,19 @@ class CanonRepository @Inject constructor(
         )
     }
 
-    /** Full-text search over titles and text, newest first; falls back to a plain scan. */
+    /** Full-text search over titles and text; falls back to a plain scan. */
     suspend fun searchPage(query: String, offset: Int, limit: Int): List<Post> {
-        val visible = visibleCount()
         val fts = ftsQuery(query) ?: return emptyList()
         return try {
             listQuery(
-                "WHERE id IN (SELECT docid FROM posts_fts WHERE posts_fts MATCH ?) AND id < $visible " +
-                    "ORDER BY id DESC LIMIT $limit OFFSET $offset",
+                "WHERE id IN (SELECT docid FROM posts_fts WHERE posts_fts MATCH ?) " +
+                    "ORDER BY id LIMIT $limit OFFSET $offset",
                 arrayOf(fts),
             )
         } catch (e: SQLiteException) {
             val like = "%" + query.trim().replace("%", "").replace("_", "") + "%"
             listQuery(
-                "WHERE (title LIKE ? OR html LIKE ?) AND id < $visible ORDER BY id DESC LIMIT $limit OFFSET $offset",
+                "WHERE (title LIKE ? OR html LIKE ?) ORDER BY id LIMIT $limit OFFSET $offset",
                 arrayOf(like, like),
             )
         }
@@ -148,10 +120,9 @@ class CanonRepository @Inject constructor(
 
     suspend fun post(id: Long): Post? {
         ensureMeta()
-        val total = totalPosts
         return read { db ->
             db.rawQuery("SELECT $COLUMNS, html FROM posts WHERE id = $id", null).use { c ->
-                if (c.moveToFirst()) toPost(c, html = c.getString(COLUMN_COUNT), total = total) else null
+                if (c.moveToFirst()) toPost(c, html = c.getString(COLUMN_COUNT)) else null
             }
         }
     }
@@ -159,8 +130,6 @@ class CanonRepository @Inject constructor(
     /** The post at [workSeq] in a work, without its body. */
     suspend fun postInWork(workId: String, workSeq: Int): Post? =
         listQuery("WHERE work_id = ? AND work_seq = $workSeq", arrayOf(workId)).firstOrNull()
-
-    suspend fun isVisible(id: Long): Boolean = id < visibleCount()
 
     /** The part before ([delta] = -1) or after (+1) [post] in its work. */
     suspend fun neighbour(post: Post, delta: Int): Neighbour? =
@@ -174,25 +143,14 @@ class CanonRepository @Inject constructor(
             }
         }
 
-    suspend fun randomVisibleId(): Long? {
-        val visible = visibleCount()
-        if (visible <= 0) return null
-        return (0 until visible).random().toLong()
-    }
+    suspend fun randomId(): Long? = total().takeIf { it > 0 }?.let { (0 until it).random().toLong() }
 
-    /** Lightweight (id, authorId) index of all currently published posts. */
-    suspend fun visiblePostAuthors(): List<Pair<Long, String>> {
-        val visible = visibleCount()
-        if (visible <= 0) return emptyList()
-        return read { db ->
-            db.rawQuery(
-                "SELECT id, author_id FROM posts WHERE id < $visible ORDER BY id ASC",
-                null,
-            ).use { c ->
-                val out = ArrayList<Pair<Long, String>>(c.count)
-                while (c.moveToNext()) out += c.getLong(0) to c.getString(1)
-                out
-            }
+    /** Lightweight (id, authorId) index of every post. */
+    suspend fun postAuthors(): List<Pair<Long, String>> = read { db ->
+        db.rawQuery("SELECT id, author_id FROM posts ORDER BY id ASC", null).use { c ->
+            val out = ArrayList<Pair<Long, String>>(c.count)
+            while (c.moveToNext()) out += c.getLong(0) to c.getString(1)
+            out
         }
     }
 
@@ -200,88 +158,37 @@ class CanonRepository @Inject constructor(
 
     suspend fun authors(): List<Author> {
         ensureMeta()
-        val visible = visibleCount()
-        val published = countBy("author_id", visible)
-        val current = currentWorks(visible)
-        return authorsMeta.orEmpty().map { a ->
-            Author(
-                id = a.id,
-                name = a.name,
-                years = a.years,
-                note = a.note,
-                postCount = a.postCount,
-                words = a.words,
-                published = published[a.id] ?: 0,
-                currentWork = current[a.id],
-            )
-        }
+        return authorsMeta.orEmpty()
     }
 
     suspend fun author(id: String): Author? = authors().firstOrNull { it.id == id }
 
+    suspend fun authorName(id: String): String = author(id)?.name.orEmpty()
+
     suspend fun works(authorId: String): List<Work> {
         ensureMeta()
-        val visible = visibleCount()
-        val published = countBy("work_id", visible)
-        return worksMeta.orEmpty().filter { it.authorId == authorId }.map { w ->
-            Work(
-                id = w.id,
-                authorId = w.authorId,
-                title = w.title,
-                year = w.year,
-                translator = w.translator,
-                postCount = w.postCount,
-                words = w.words,
-                published = published[w.id] ?: 0,
-            )
-        }
+        return worksMeta.orEmpty().filter { it.authorId == authorId }
     }
 
-    suspend fun workTitle(workId: String): String? {
+    suspend fun work(workId: String): Work? {
         ensureMeta()
-        return worksMeta.orEmpty().firstOrNull { it.id == workId }?.title
-    }
-
-    private suspend fun countBy(column: String, visible: Int): Map<String, Int> = read { db ->
-        val out = mutableMapOf<String, Int>()
-        db.rawQuery("SELECT $column, COUNT(*) FROM posts WHERE id < $visible GROUP BY $column", null).use { c ->
-            while (c.moveToNext()) out[c.getString(0)] = c.getInt(1)
-        }
-        out
-    }
-
-    /** For each author, the title of the work their latest visible post comes from. */
-    private suspend fun currentWorks(visible: Int): Map<String, String> {
-        ensureMeta()
-        val titles = worksMeta.orEmpty().associate { it.id to it.title }
-        return read { db ->
-            val out = mutableMapOf<String, String>()
-            db.rawQuery(
-                "SELECT author_id, work_id FROM posts WHERE id IN " +
-                    "(SELECT MAX(id) FROM posts WHERE id < $visible GROUP BY author_id)",
-                null,
-            ).use { c ->
-                while (c.moveToNext()) titles[c.getString(1)]?.let { out[c.getString(0)] = it }
-            }
-            out
-        }
+        return worksMeta.orEmpty().firstOrNull { it.id == workId }
     }
 
     // --- Row mapping -------------------------------------------------------------------
 
     private suspend fun listQuery(where: String, args: Array<String>): List<Post> {
         ensureMeta()
-        val total = totalPosts
         return read { db ->
             db.rawQuery("SELECT $COLUMNS FROM posts $where", args).use { c ->
                 val out = ArrayList<Post>(c.count)
-                while (c.moveToNext()) out += toPost(c, html = "", total = total)
+                while (c.moveToNext()) out += toPost(c, html = "")
                 out
             }
         }
     }
 
-    private fun toPost(c: Cursor, html: String, total: Int): Post {
+    private fun toPost(c: Cursor, html: String): Post {
         val id = c.getLong(0)
         val authorId = c.getString(1)
         val workId = c.getString(2)
@@ -299,8 +206,6 @@ class CanonRepository @Inject constructor(
             html = html,
             words = c.getInt(7),
             translator = work?.translator,
-            // Undated when read ahead of the calendar.
-            publishedAt = if (id < drip.visible(total)) drip.displayTime(id, total) else null,
         )
     }
 

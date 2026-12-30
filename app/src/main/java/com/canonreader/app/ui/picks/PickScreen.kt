@@ -21,7 +21,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -36,6 +35,7 @@ import com.canonreader.app.data.Pick
 import com.canonreader.app.data.PicksRepository
 import com.canonreader.app.data.ReadStore
 import com.canonreader.app.domain.readingMinutes
+import com.canonreader.app.ui.books.BookButton
 import com.canonreader.app.ui.components.ErrorState
 import com.canonreader.app.ui.components.HtmlContent
 import com.canonreader.app.ui.components.LoadingState
@@ -64,9 +64,7 @@ class PickViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             val pick = runCatching { picks.pick(id) }.getOrNull()
-            val read = readStore.readIds()
-            val next = runCatching { picks.out() }.getOrDefault(emptyList())
-                .firstOrNull { it.id != id && it.id !in read }
+            val next = runCatching { picks.out() }.getOrDefault(emptyList()).firstOrNull { it.id != id }
             _state.value = UiState(pick, next, isLoading = false)
         }
     }
@@ -173,12 +171,8 @@ fun PickContent(
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
+                BookButton(pick.workId, onOpenPost)
                 OutlinedButton(onClick = { onOpenPost(pick.postId) }) { Text("Read the section it comes from") }
-                if (pick.workStartId != pick.postId) {
-                    TextButton(onClick = { onOpenPost(pick.workStartId) }) {
-                        Text("Start ${pick.workTitle} from the beginning")
-                    }
-                }
             }
         }
         if (next != null) {

@@ -12,11 +12,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -45,6 +43,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import kotlin.math.roundToInt
 
 @HiltViewModel
 class AuthorViewModel @Inject constructor(
@@ -71,7 +70,6 @@ class AuthorViewModel @Inject constructor(
 @Composable
 fun AuthorScreen(
     onBack: () -> Unit,
-    onOpenAuthorPosts: (authorId: String, name: String) -> Unit,
     onOpenWork: (workId: String, title: String) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenAbout: () -> Unit,
@@ -103,20 +101,15 @@ fun AuthorScreen(
                         Text(author.years, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(author.note, style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            "${author.published} of ${author.postCount} posts published · " +
-                                "about ${readingMinutes(author.words) / 60} hours of reading in all",
+                            "About ${readingMinutes(author.words) / 60} hours of reading",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Button(
-                            onClick = { onOpenAuthorPosts(author.id, author.name) },
-                            enabled = author.published > 0,
-                        ) { Text("Latest from ${author.name}") }
                     }
                 }
                 item(key = "works-header") {
                     Text(
-                        "Works, in the order they're posted",
+                        "Works",
                         style = MaterialTheme.typography.titleSmall,
                         modifier = Modifier.padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 4.dp),
                     )
@@ -148,16 +141,15 @@ private fun WorkRow(work: Work, onClick: () -> Unit) {
         work.translator?.let {
             Text("Translated by $it", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        val fraction = if (work.postCount > 0) work.published.toFloat() / work.postCount else 0f
-        LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
         Text(
-            when {
-                work.published >= work.postCount -> "All ${work.postCount} parts out"
-                work.published == 0 -> "${work.postCount} parts · not started yet"
-                else -> "${work.published} of ${work.postCount} parts out"
-            },
+            "${work.postCount} ${if (work.postCount == 1) "part" else "parts"} · ${readingTime(work.words)}",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+}
+
+private fun readingTime(words: Int): String {
+    val minutes = readingMinutes(words)
+    return if (minutes < 90) "$minutes min" else "about ${(minutes / 60.0).roundToInt()} hours"
 }

@@ -46,17 +46,11 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import com.canonreader.app.MainActivity
 import com.canonreader.app.R
-import com.canonreader.app.data.DripSchedule
-import com.canonreader.app.domain.Post
-import com.canonreader.app.domain.toArrivalString
-import com.canonreader.app.domain.toShortDisplayString
-import com.canonreader.app.domain.toTimeString
-import java.time.LocalDate
+import com.canonreader.app.data.FrontRow
 
 /**
- * Scrollable "What's new" home-screen feed widget designed for launcher feed screens
- * (such as Luna's left feed page). Shows the publishing status line and the latest
- * published posts; tapping any row opens that post directly in Canon.
+ * Scrollable home-screen widget with the front page: the books on the go and the passages.
+ * Tapping a row opens it in Canon.
  */
 class CanonFeedWidget : GlanceAppWidget() {
 
@@ -66,28 +60,20 @@ class CanonFeedWidget : GlanceAppWidget() {
         val entryPoint = widgetEntryPoint(context)
         val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
         val themeMode = entryPoint.themePreferences().themeMode.value
-        val repo = entryPoint.canonRepository()
-        val drip = entryPoint.dripSchedule()
-        val savedIds = entryPoint.savedStore().entries.value.map { it.postId }.toHashSet()
 
-        val posts = runCatching { repo.feedPage(offset = 0, limit = FEED_LIMIT) }.getOrDefault(emptyList())
-        val statusLine = runCatching { buildStatusLine(repo.total(), drip) }.getOrDefault("Latest posts")
+        val posts = runCatching { entryPoint.frontPage().rows() }.getOrDefault(emptyList())
 
         provideContent {
             val palette = widgetPalette(themeMode)
             FeedWidgetContent(
                 appWidgetId = appWidgetId,
-                statusLine = statusLine,
                 posts = posts,
-                savedIds = savedIds,
                 palette = palette,
             )
         }
     }
 
     companion object {
-        private const val FEED_LIMIT = 20
-
         suspend fun refreshAll(context: Context) {
             runCatching { CanonFeedWidget().updateAll(context) }
         }
@@ -108,24 +94,10 @@ class RefreshFeedWidgetAction : ActionCallback {
     }
 }
 
-internal fun buildStatusLine(total: Int, drip: DripSchedule): String {
-    if (drip.unlockAll.value) return "Archive open · $total posts"
-    val today = drip.publishedToday(total)
-    val next = drip.nextArrival(total)
-    return when {
-        next == null -> "All $total posts published"
-        next.toLocalDate() == LocalDate.now(next.zone) ->
-            "$today new today · next at ${next.toTimeString()}"
-        else -> "$today new today · next ${next.toArrivalString()}"
-    }
-}
-
 @Composable
 private fun FeedWidgetContent(
     appWidgetId: Int,
-    statusLine: String,
-    posts: List<Post>,
-    savedIds: Set<Long>,
+    posts: List<FrontRow>,
     palette: WidgetPalette,
 ) {
     val context = LocalContext.current
@@ -139,7 +111,7 @@ private fun FeedWidgetContent(
             .background(palette.surface)
             .cornerRadius(16.dp),
     ) {
-        // Header: tap left to open the full feed, tap right to refresh for newly-dropped posts.
+        // Header: tap left to open the full feed, tap right to refresh.
         Row(
             modifier = GlanceModifier
                 .fillMaxWidth()
@@ -157,14 +129,6 @@ private fun FeedWidgetContent(
                         color = palette.accent,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
-                    ),
-                    maxLines = 1,
-                )
-                Text(
-                    text = statusLine,
-                    style = TextStyle(
-                        color = palette.muted,
-                        fontSize = 11.sp,
                     ),
                     maxLines = 1,
                 )
@@ -221,7 +185,6 @@ private fun FeedWidgetContent(
                     FeedWidgetRow(
                         appWidgetId = appWidgetId,
                         post = post,
-                        isSaved = post.id in savedIds,
                         palette = palette,
                     )
                 }
@@ -233,8 +196,7 @@ private fun FeedWidgetContent(
 @Composable
 private fun FeedWidgetRow(
     appWidgetId: Int,
-    post: Post,
-    isSaved: Boolean,
+    post: FrontRow,
     palette: WidgetPalette,
 ) {
     val context = LocalContext.current
@@ -268,15 +230,6 @@ private fun FeedWidgetRow(
                     maxLines = 2,
                     modifier = GlanceModifier.defaultWeight(),
                 )
-                if (isSaved) {
-                    Spacer(GlanceModifier.width(6.dp))
-                    Image(
-                        provider = ImageProvider(R.drawable.ic_widget_bookmark_filled),
-                        contentDescription = "Saved",
-                        colorFilter = ColorFilter.tint(palette.accent),
-                        modifier = GlanceModifier.size(14.dp),
-                    )
-                }
             }
             if (post.excerpt.isNotBlank()) {
                 Spacer(GlanceModifier.height(3.dp))
@@ -292,9 +245,9 @@ private fun FeedWidgetRow(
             }
             Spacer(GlanceModifier.height(4.dp))
             val meta = listOfNotNull(
-                post.authorName.takeIf { it.isNotBlank() },
-                post.workTitle.takeIf { it.isNotBlank() },
-                post.publishedAt?.toShortDisplayString(),
+                post.author.takeIf { it.isNotBlank() },
+                post.source.takeIf { it.isNotBlank() },
+                "${post.minutes} min",
             ).joinToString(" · ")
             Text(
                 text = meta,

@@ -24,29 +24,46 @@ data class Pick(
     val painting: String,
     val artist: String,
     val postId: Long,
-    /** The first part of the work, for reading it from the start. */
-    val workStartId: Long,
     val authorName: String,
     val workId: String,
     val workTitle: String,
     val translator: String?,
 )
 
-/** Which picks are out: [PER_DAY] new ones each day, then round again once all have run. */
-object PickCalendar {
-    const val PER_DAY = 2
+/** A pick on the front page since [since] (an epoch day). */
+data class PickSlot(val index: Int, val since: Long)
 
-    /** Days already on the calendar at first launch, so the page doesn't open nearly empty. */
-    const val BACKLOG_DAYS = 2
+/** Which passages are on the front page. */
+object PickRotation {
+    const val SLOTS = 4
 
-    /** Indices of the picks that are out on [day] (0 = the calendar's first), newest day first. */
-    fun out(day: Int, total: Int): List<Int> {
-        if (total <= 0 || day < 0) return emptyList()
-        val rounds = (total + PER_DAY - 1) / PER_DAY
-        return (0..minOf(day, rounds - 1)).flatMap { back ->
-            val first = ((day - back) % rounds) * PER_DAY
-            (first until minOf(first + PER_DAY, total))
+    /** Days a passage waits before another takes its place. */
+    const val PATIENCE_DAYS = 3L
+
+    /**
+     * Today's passages. One that was finished before today, or that has been ignored for
+     * [PATIENCE_DAYS], gives way to the next in the list; the rest stay where they are.
+     * [readOn] gives the epoch day a pick was last finished, or null. [cursor] is the index to
+     * continue from, and the new one is returned with the slots.
+     */
+    fun next(slots: List<PickSlot>, cursor: Int, total: Int, today: Long, readOn: (Int) -> Long?): Pair<List<PickSlot>, Int> {
+        fun stays(slot: PickSlot): Boolean {
+            val read = readOn(slot.index)?.takeIf { it >= slot.since }
+            return slot.index < total && if (read != null) read >= today else today - slot.since < PATIENCE_DAYS
         }
+
+        val kept = slots.take(SLOTS).filter(::stays)
+        val fresh = mutableListOf<PickSlot>()
+        val leaving = slots.map { it.index }.toSet()
+        // Unread passages first, then any, so the list can go round again.
+        val order = (0 until total).map { (cursor + it) % total }.filter { it !in leaving }
+        val queue = order.sortedBy { readOn(it) != null }
+        var at = cursor
+        for (index in queue.take((SLOTS - kept.size).coerceAtLeast(0))) {
+            fresh += PickSlot(index, today)
+            at = (index + 1) % total
+        }
+        return (fresh + kept) to at
     }
 }
 
@@ -54,6 +71,7 @@ object PickCalendar {
 class PicksRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val canon: CanonRepository,
+    private val readStore: ReadStore,
 ) {
     private val prefs = context.getSharedPreferences("picks", Context.MODE_PRIVATE)
     private val mutex = Mutex()
@@ -65,18 +83,27 @@ class PicksRepository @Inject constructor(
 
     suspend fun pick(id: Long): Pick? = all().firstOrNull { it.id == id }
 
-    /** Everything out so far, today's first. */
+    /** The passages on the front page that are still to be read, newest first. */
     suspend fun out(): List<Pick> {
         val picks = all()
-        return PickCalendar.out(calendarDay(), picks.size).map { picks[it] }
+        return mutex.withLock {
+            val readOn = readStore.entries.value.associate { it.postId to it.epochDay() }
+            val today = LocalDate.now().toEpochDay()
+            val before = readSlots()
+            val (slots, cursor) = PickRotation.next(before, prefs.getInt(KEY_CURSOR, 0), picks.size, today) { readOn[ID_BASE + it] }
+            if (slots != before) {
+                prefs.edit {
+                    putString(KEY_SLOTS, slots.joinToString(",") { "${it.index}:${it.since}" })
+                    putInt(KEY_CURSOR, cursor)
+                }
+            }
+            slots.filter { slot -> readOn[ID_BASE + slot.index].let { it == null || it < slot.since } }.map { picks[it.index] }
+        }
     }
 
-    private fun calendarDay(): Int {
-        val today = LocalDate.now().toEpochDay()
-        if (!prefs.contains(KEY_START_DAY)) {
-            prefs.edit { putLong(KEY_START_DAY, today - PickCalendar.BACKLOG_DAYS) }
-        }
-        return (today - prefs.getLong(KEY_START_DAY, today)).coerceAtLeast(0).toInt()
+    private fun readSlots(): List<PickSlot> = prefs.getString(KEY_SLOTS, "").orEmpty().split(',').mapNotNull { entry ->
+        val (index, since) = entry.split(':').takeIf { it.size == 2 } ?: return@mapNotNull null
+        PickSlot(index.toIntOrNull() ?: return@mapNotNull null, since.toLongOrNull() ?: return@mapNotNull null)
     }
 
     private suspend fun load(): List<Pick> = withContext(Dispatchers.IO) {
@@ -95,7 +122,6 @@ class PicksRepository @Inject constructor(
                 painting = o.getString("painting"),
                 artist = o.getString("artist"),
                 postId = post.id,
-                workStartId = canon.postInWork(work, 0)?.id ?: post.id,
                 authorName = post.authorName,
                 workId = post.workId,
                 workTitle = post.workTitle,
@@ -113,7 +139,8 @@ class PicksRepository @Inject constructor(
          * is its position.
          */
         const val ID_BASE = 1_000_000L
-        private const val KEY_START_DAY = "start_epoch_day"
+        private const val KEY_SLOTS = "slots"
+        private const val KEY_CURSOR = "cursor"
 
         fun isPick(id: Long): Boolean = id >= ID_BASE
     }

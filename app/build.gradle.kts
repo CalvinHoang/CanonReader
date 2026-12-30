@@ -37,8 +37,8 @@ android {
         targetSdk = 37
         // Bump versionCode whenever assets/canon.db.gz changes: the app re-installs
         // its copy of the database when the version code changes.
-        versionCode = 2
-        versionName = "0.5.0"
+        versionCode = 3
+        versionName = "0.5.1"
 
         val extraLunarSha = (project.findProperty("LUNAR_HOME_SIGNER_SHA256") as? String)
             ?: System.getenv("LUNAR_HOME_SIGNER_SHA256") ?: ""

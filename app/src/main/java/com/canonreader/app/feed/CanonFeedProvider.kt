@@ -125,8 +125,8 @@ class CanonFeedProvider : ContentProvider() {
                     row.source,
                     "",
                     0,
-                    // What has been read is no longer on the front page, and a book may be on its second reading.
-                    0,
+                    // Keep finished cycle passages visible on the feed, marked as read.
+                    if (row.isRead) 1 else 0,
                     row.minutes,
                     MainActivity.EXTRA_OPEN_POST_ID,
                     if (row.image.isBlank()) "" else "content://$AUTHORITY/$PATH_IMAGE/${row.image}",
@@ -215,7 +215,7 @@ class CanonFeedProvider : ContentProvider() {
         /** Light unless the app itself is set to dark. */
         internal fun style(theme: ThemeMode): String = """{
             ${if (theme == ThemeMode.DARK) DARK else LIGHT},
-            "title_size": 25, "body_size": 16,
+            "title_size": 25, "body_size": 16, "hide_read": false,
             "fonts": {
                 "masthead": [{"file": "cinzel_regular.ttf"}, {"file": "cinzel_bold.ttf", "weight": 700}],
                 "title": [{"file": "eb_garamond_semibold.ttf", "weight": 600}],

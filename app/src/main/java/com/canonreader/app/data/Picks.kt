@@ -83,8 +83,14 @@ class PicksRepository @Inject constructor(
 
     suspend fun pick(id: Long): Pick? = all().firstOrNull { it.id == id }
 
+    /** A pick currently in the front-page cycle, along with whether it was read in this cycle. */
+    data class OutPick(val pick: Pick, val isRead: Boolean)
+
     /** The passages on the front page that are still to be read, newest first. */
-    suspend fun out(): List<Pick> {
+    suspend fun out(): List<Pick> = outWithState().filterNot { it.isRead }.map { it.pick }
+
+    /** All passages in the current cycle, including those already read today so they stay visible. */
+    suspend fun outWithState(): List<OutPick> {
         val picks = all()
         return mutex.withLock {
             val readOn = readStore.entries.value.associate { it.postId to it.epochDay() }
@@ -97,7 +103,11 @@ class PicksRepository @Inject constructor(
                     putInt(KEY_CURSOR, cursor)
                 }
             }
-            slots.filter { slot -> readOn[ID_BASE + slot.index].let { it == null || it < slot.since } }.map { picks[it.index] }
+            val mapped = slots.map { slot ->
+                val isRead = readOn[ID_BASE + slot.index]?.let { it >= slot.since } == true
+                OutPick(picks[slot.index], isRead)
+            }
+            mapped.filterNot { it.isRead } + mapped.filter { it.isRead }
         }
     }
 

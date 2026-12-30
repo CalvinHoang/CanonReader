@@ -5,6 +5,7 @@ import androidx.work.Configuration
 import com.canonreader.app.data.DripSchedule
 import com.canonreader.app.data.SavedStore
 import com.canonreader.app.data.preferences.ThemePreferences
+import com.canonreader.app.feed.CanonFeedProvider
 import com.canonreader.app.notifications.NewPostsScheduler
 import com.canonreader.app.notifications.NewPostsWorkerFactory
 import com.canonreader.app.widget.CanonFeedWidget
@@ -46,7 +47,7 @@ class CanonApplication : Application(), Configuration.Provider {
         // Keep the periodic new-posts check aligned with settings.
         newPostsScheduler.get().sync()
 
-        // Keep home-screen widgets in sync when saved posts, theme, or publishing settings change.
+        // Keep home-screen widgets and native launcher feeds in sync when state changes.
         appScope.launch {
             merge(
                 savedStore.get().entries.drop(1),
@@ -55,6 +56,7 @@ class CanonApplication : Application(), Configuration.Provider {
             ).collect {
                 CanonPassageWidget.refreshAll(this@CanonApplication)
                 CanonFeedWidget.refreshAll(this@CanonApplication)
+                CanonFeedProvider.notifyChanged(this@CanonApplication)
             }
         }
     }

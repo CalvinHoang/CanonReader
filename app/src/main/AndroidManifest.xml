@@ -49,6 +49,15 @@
                 android:resource="@xml/canon_feed_widget_info" />
         </receiver>
 
+        <provider
+            android:name=".feed.CanonFeedProvider"
+            android:authorities="com.canonreader.app.lunarfeed"
+            android:exported="true">
+            <meta-data
+                android:name="com.personal.lunarhome.FEED_PROVIDER"
+                android:value="true" />
+        </provider>
+
         <!-- WorkManager is configured by the Application (Hilt worker factory). -->
         <provider
             android:name="androidx.startup.InitializationProvider"

@@ -2,11 +2,11 @@ package com.canonreader.app.data
 
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
-import android.database.sqlite.SQLiteException
 import com.canonreader.app.domain.Author
 import com.canonreader.app.domain.Neighbour
 import com.canonreader.app.domain.Post
 import com.canonreader.app.domain.Work
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -18,6 +18,7 @@ import javax.inject.Singleton
 @Singleton
 class CanonRepository @Inject constructor(
     private val database: CanonDatabase,
+    private val searchIndex: SearchIndex,
 ) {
     @Volatile private var authorsMeta: List<Author>? = null
     @Volatile private var worksMeta: List<Work>? = null
@@ -74,16 +75,14 @@ class CanonRepository @Inject constructor(
         )
     }
 
-    /** Full-text search over titles and text; falls back to a plain scan. */
+    /** Full-text search over titles and text; falls back to a plain scan if there's no index. */
     suspend fun searchPage(query: String, offset: Int, limit: Int): List<Post> {
         val fts = ftsQuery(query) ?: return emptyList()
         return try {
-            listQuery(
-                "WHERE id IN (SELECT docid FROM posts_fts WHERE posts_fts MATCH ?) " +
-                    "ORDER BY id LIMIT $limit OFFSET $offset",
-                arrayOf(fts),
-            )
-        } catch (e: SQLiteException) {
+            postsByIds(searchIndex.search(fts, offset, limit))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
             val like = "%" + query.trim().replace("%", "").replace("_", "") + "%"
             listQuery(
                 "WHERE (title LIKE ? OR html LIKE ?) ORDER BY id LIMIT $limit OFFSET $offset",

@@ -2,12 +2,15 @@ package com.canonreader.app
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.canonreader.app.data.PicksRepository
+import com.canonreader.app.data.SearchIndex
 import com.canonreader.app.ui.navigation.Routes
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
@@ -16,7 +19,15 @@ import javax.inject.Inject
  * the reader came from.
  */
 @HiltViewModel
-class LaunchViewModel @Inject constructor(private val saved: SavedStateHandle) : ViewModel() {
+class LaunchViewModel @Inject constructor(
+    private val saved: SavedStateHandle,
+    searchIndex: SearchIndex,
+) : ViewModel() {
+
+    init {
+        // After an update the index takes a while to build, so start before anyone searches.
+        viewModelScope.launch { runCatching { searchIndex.get() } }
+    }
 
     /** [route] is null for the front page. A new [serial] means a new back stack. */
     data class Launch(val serial: Int, val route: String?)

@@ -14,6 +14,7 @@ Run:  ./fetch_sources.sh          (clones the sources into pipeline/se and pipel
 """
 import gzip
 import hashlib
+import hashlib
 import html
 import json
 import shutil
@@ -1054,7 +1055,6 @@ def write_db(works, feed, path):
             html TEXT NOT NULL, words INTEGER NOT NULL);
         CREATE INDEX posts_work ON posts(work_id, work_seq);
         CREATE INDEX posts_author ON posts(author_id, id);
-        CREATE VIRTUAL TABLE posts_fts USING fts4(title, body, tokenize=unicode61);
         """
     )
     for sort, (aid, name, years, note) in enumerate(AUTHORS):
@@ -1072,12 +1072,10 @@ def write_db(works, feed, path):
     for i, p in enumerate(feed):
         db.execute("INSERT INTO posts VALUES (?,?,?,?,?,?,?,?,?)",
                    (i, p.author, p.work, p.work_seq, p.title, p.section, p.excerpt, p.html, p.words))
-        body = re.sub(r"<[^>]+>", " ", p.html)
-        db.execute("INSERT INTO posts_fts(docid, title, body) VALUES (?,?,?)", (i, p.title, html.unescape(body)))
-    db.execute("INSERT INTO meta VALUES ('version', ?)", (str(len(feed)) + "-" + str(sum(p.words for p in feed)),))
+    # The app builds its search index from the posts, and builds it again when this changes.
+    text = hashlib.sha256("\0".join(p.title + "\0" + p.html for p in feed).encode())
+    db.execute("INSERT INTO meta VALUES ('version', ?)", (text.hexdigest()[:16],))
     db.execute("INSERT INTO meta VALUES ('post_count', ?)", (str(len(feed)),))
-    db.commit()
-    db.execute("INSERT INTO posts_fts(posts_fts) VALUES ('optimize')")
     db.commit()
     db.execute("VACUUM")
     db.close()

@@ -90,7 +90,7 @@ python3 build.py        # writes out/canon.db and app/src/main/assets/canon.db.g
 python3 verify.py       # checks the posts against the sources
 ```
 
-After rebuilding, bump `versionCode` in `app/build.gradle.kts`. The app reinstalls its copy of the database whenever the version code changes.
+After rebuilding, bump `versionCode` in `app/build.gradle.kts`. The app reinstalls its copy of the database whenever the version code changes. The search index isn't shipped: the phone builds it from the texts, and again when they change.
 
 ## Building the app
 

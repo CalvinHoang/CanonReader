@@ -19,6 +19,7 @@ import com.canonreader.app.data.BooksRepository
 import com.canonreader.app.data.CanonDatabase
 import com.canonreader.app.data.CanonRepository
 import com.canonreader.app.data.PicksRepository
+import com.canonreader.app.data.SearchIndex
 import com.canonreader.app.domain.Post
 import com.canonreader.app.ui.post.lastLines
 import com.canonreader.app.widget.widgetEntryPoint
@@ -159,6 +160,21 @@ class BooksFlowTest {
     }
 
     @Test
+    fun searchBuildsItsIndexOnce(): Unit = runBlocking {
+        fun index() = context.filesDir.listFiles { it.name.startsWith("canon-search-") }!!.single()
+        context.filesDir.resolve("canon-search-old.db").writeText("an earlier library's")
+        val canon = CanonDatabase(context).let { CanonRepository(it, SearchIndex(context, it)) }
+        val counts = mapOf("virtue" to 1233, "cannibals" to 12, "deja" to 2, "Achilles wrath" to 49, "\"To be or not to be\"" to 4, "xyzzy" to 0)
+        assertEquals(counts, counts.mapValues { (query, _) -> canon.searchPage(query, 0, 10_000).size })
+        assertEquals("the next page carries on", canon.searchPage("virtue", 0, 60).drop(30), canon.searchPage("virtue", 30, 30))
+
+        val built = index().lastModified()
+        val again = CanonDatabase(context).let { CanonRepository(it, SearchIndex(context, it)) }
+        assertTrue(again.searchPage("cannibals", 0, 10).isNotEmpty())
+        assertEquals(built, index().lastModified())
+    }
+
+    @Test
     fun theLotteryCanBeLimitedToAFewBooks(): Unit = runBlocking {
         val mix = (context as CanonApplication).mix.get()
         mix.setSize(8)
@@ -181,7 +197,7 @@ class BooksFlowTest {
 
     @Test
     fun aBookCarriesOnFromPartsReadElsewhere(): Unit = runBlocking {
-        val canon = CanonRepository(CanonDatabase(context))
+        val canon = CanonDatabase(context).let { CanonRepository(it, SearchIndex(context, it)) }
         canon.partIds().getValue("essays-montaigne").take(50).forEach(reads::markRead)
         assertEquals(50, BooksRepository(books, canon, reads).offer("essays-montaigne")?.nextPart)
     }

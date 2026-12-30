@@ -32,6 +32,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.LocalDate
 
 /** Runs the real app over the bundled texts. */
 @RunWith(RobolectricTestRunner::class)
@@ -128,6 +129,33 @@ class BooksFlowTest {
             waitFor { !shows(more[0].source) }
         }
         assertTrue("shuffled", frontPage.rows().none { it.source in more.map { old -> old.source } })
+    }
+
+    @Test
+    fun aNewDayBringsANewSetWhateverWasRead(): Unit = runBlocking {
+        val prefs = context.getSharedPreferences("mix", Context.MODE_PRIVATE)
+        val today = LocalDate.now().toEpochDay()
+        /** Makes the stored set yesterday's. */
+        fun overnight() = prefs.edit().putString("slots", prefs.getString("slots", "")!!.replace(":$today", ":${today - 1}")).commit()
+
+        // Thirty days of reading all four, then of reading some and leaving the rest.
+        val seen = mutableSetOf<Long>()
+        for (day in 1..30) {
+            val set = frontPage.rows()
+            assertEquals("day $day", 4, set.count { !it.isRead })
+            assertTrue("day $day repeats something read", set.none { it.id in seen })
+            set.take(if (day <= 15) 4 else day % 4).forEach { reads.markRead(it.id); seen += it.id }
+            overnight()
+        }
+
+        // Left open on the front page as the day changes.
+        val before = frontPage.rows()
+        ActivityScenario.launch<MainActivity>(intent()).use {
+            waitFor { shows(before[0].source) }
+            overnight()
+            context.sendBroadcast(Intent(Intent.ACTION_DATE_CHANGED))
+            waitFor { !shows(before[0].source) }
+        }
     }
 
     @Test

@@ -1,6 +1,11 @@
 package com.canonreader.app
 
 import android.app.Application
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import androidx.core.content.ContextCompat
 import androidx.work.WorkManager
 import com.canonreader.app.data.BookStore
 import com.canonreader.app.data.MixRepository
@@ -43,6 +48,15 @@ class CanonApplication : Application() {
         super.onCreate()
         // Versions up to 0.4 checked for new posts in the background.
         appScope.launch { runCatching { WorkManager.getInstance(this@CanonApplication).cancelUniqueWork("new-posts-periodic") } }
+
+        val dayChange = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) = mix.get().dayChanged()
+        }
+        val filter = IntentFilter(Intent.ACTION_DATE_CHANGED).apply {
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+        }
+        ContextCompat.registerReceiver(this, dayChange, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
 
         // Keep home-screen widgets and native launcher feeds in sync when state changes.
         appScope.launch {

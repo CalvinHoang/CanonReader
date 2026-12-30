@@ -54,6 +54,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -79,7 +80,7 @@ class FeedViewModel @Inject constructor(
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     init {
-        viewModelScope.launch { books.shelf.collect { load() } }
+        viewModelScope.launch { merge(books.shelf, mix.changes).collect { load() } }
     }
 
     /** Also runs each time the feed comes back on screen, to pick up a new day. */
@@ -101,10 +102,7 @@ class FeedViewModel @Inject constructor(
     }
 
     fun shuffle() {
-        viewModelScope.launch {
-            mix.shuffle()
-            load()
-        }
+        viewModelScope.launch { mix.shuffle() }
     }
 
     fun putDown(workId: String) = store.putDown(workId)

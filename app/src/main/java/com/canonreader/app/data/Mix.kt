@@ -119,7 +119,7 @@ class MixRepository @Inject constructor(
     val size: StateFlow<Int> = _size.asStateFlow()
 
     private val _changes = MutableStateFlow(0)
-    /** Goes up when the reader shuffles or changes the lottery. */
+    /** Goes up when the reader shuffles or changes the lottery, and when the day changes. */
     val changes: StateFlow<Int> = _changes.asStateFlow()
 
     /** The current set, with the parts already read last. */
@@ -138,6 +138,9 @@ class MixRepository @Inject constructor(
         mutex.withLock { draw(shuffle = true) }
         _changes.update { it + 1 }
     }
+
+    /** The date has changed while the app is running, so the set is out of date. */
+    fun dayChanged() = _changes.update { it + 1 }
 
     fun setSize(size: Int) {
         prefs.edit { putInt(KEY_SIZE, size) }

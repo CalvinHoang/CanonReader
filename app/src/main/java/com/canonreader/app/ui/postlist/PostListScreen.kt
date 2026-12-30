@@ -25,8 +25,9 @@ import com.canonreader.app.ui.theme.CanonOnRibbon
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 
-/** What a post list shows: one author, one work in reading order, or search results. */
+/** What a post list shows: every post out so far, one author, one work in reading order, or search results. */
 object ListKind {
+    const val ARCHIVE = "archive"
     const val AUTHOR = "author"
     const val WORK = "work"
     const val SEARCH = "search"
@@ -45,6 +46,7 @@ class PostListViewModel @Inject constructor(
 
     val paginator = Paginator(viewModelScope) { offset, limit ->
         when (kind) {
+            ListKind.ARCHIVE -> repository.feedPage(offset, limit)
             ListKind.AUTHOR -> repository.authorPage(arg, offset, limit)
             ListKind.WORK -> repository.workPage(arg, offset, limit)
             else -> repository.searchPage(arg, offset, limit)
@@ -97,11 +99,11 @@ fun PostListScreen(
             showWork = viewModel.kind != ListKind.WORK,
             emptyMessage = when (viewModel.kind) {
                 ListKind.SEARCH -> "No published posts match that search."
-                ListKind.WORK -> "None of this work is out yet. Turn on \"Unlock everything\" in Settings to read ahead."
-                else -> "Nothing from this author yet."
+                ListKind.AUTHOR -> "Nothing from this author yet."
+                else -> "Nothing here yet."
             },
             endMessage = when (viewModel.kind) {
-                ListKind.WORK -> "That's everything published so far"
+                ListKind.WORK -> "The end"
                 ListKind.SEARCH -> "End of results"
                 else -> "That's everything published so far"
             },

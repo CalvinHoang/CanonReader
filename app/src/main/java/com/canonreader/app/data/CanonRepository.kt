@@ -93,11 +93,10 @@ class CanonRepository @Inject constructor(
         )
     }
 
-    /** One work's posts in reading order. */
+    /** One work's posts in reading order, all of them: opening a work is choosing to read ahead. */
     suspend fun workPage(workId: String, offset: Int, limit: Int): List<Post> {
-        val visible = visibleCount()
         return listQuery(
-            "WHERE work_id = ? AND id < $visible ORDER BY work_seq ASC LIMIT $limit OFFSET $offset",
+            "WHERE work_id = ? ORDER BY work_seq ASC LIMIT $limit OFFSET $offset",
             arrayOf(workId),
         )
     }
@@ -157,28 +156,23 @@ class CanonRepository @Inject constructor(
         }
     }
 
+    /** The post at [workSeq] in a work, without its body. */
+    suspend fun postInWork(workId: String, workSeq: Int): Post? =
+        listQuery("WHERE work_id = ? AND work_seq = $workSeq", arrayOf(workId)).firstOrNull()
+
     suspend fun isVisible(id: Long): Boolean = id < visibleCount()
 
     /** The part before ([delta] = -1) or after (+1) [post] in its work. */
-    suspend fun neighbour(post: Post, delta: Int): Neighbour? {
-        val visible = visibleCount()
-        val total = total()
-        return read { db ->
+    suspend fun neighbour(post: Post, delta: Int): Neighbour? =
+        read { db ->
             db.rawQuery(
                 "SELECT id, title FROM posts WHERE work_id = ? AND work_seq = ${post.workSeq + delta}",
                 arrayOf(post.workId),
             ).use { c ->
                 if (!c.moveToFirst()) return@use null
-                val id = c.getLong(0)
-                Neighbour(
-                    id = id,
-                    title = c.getString(1),
-                    isPublished = id < visible,
-                    publishedAt = drip.displayTime(id, total),
-                )
+                Neighbour(id = c.getLong(0), title = c.getString(1))
             }
         }
-    }
 
     suspend fun randomVisibleId(): Long? {
         val visible = visibleCount()
@@ -305,7 +299,8 @@ class CanonRepository @Inject constructor(
             html = html,
             words = c.getInt(7),
             translator = work?.translator,
-            publishedAt = drip.displayTime(id, total),
+            // Undated when read ahead of the calendar.
+            publishedAt = if (id < drip.visible(total)) drip.displayTime(id, total) else null,
         )
     }
 

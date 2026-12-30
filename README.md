@@ -8,7 +8,22 @@
 
 Canon is an Android app built from [Marginal Reader](https://github.com/CalvinHoang/MarginalReader). It keeps Marginal Reader's reading experience (the feed, native post typography, swipe between posts, explore, saved, dark mode), but the posts are passages from six authors' works rather than a website's feed.
 
-Every author "blogs" through their works in order. A few posts come out each day, interleaved across the six authors in proportion to how much each wrote, so the whole cast stays on the blog until the end. At the default six posts a day, the full run is about 14 months.
+## The front page
+
+The app opens on **picks**: 30 short, self-contained passages (most take one to three minutes), each with a painting and a line from the passage as its headline. Two new ones come out each day, and after 15 days they go round again. From a pick you can open the section it was cut from, or start the work at the beginning.
+
+`pipeline/picks.py` holds the list. It cuts each passage out of `canon.db`, stops if a boundary or headline isn't in the text word for word, and fetches the paintings from The Met's Open Access collection (public domain). To add picks, append to the list, because a pick's id is its position:
+
+```bash
+pip install pillow
+python3 pipeline/picks.py
+```
+
+Lunar Home's left page shows the same picks through `CanonFeedProvider`.
+
+## The archive
+
+Behind the picks is everything, reached with **Browse the full archive**. Every author "blogs" through their works in order. A few posts come out each day, interleaved across the six authors in proportion to how much each wrote, so the whole cast stays on the blog until the end. At the default six posts a day, the full run is about 14 months.
 
 ## What's in it
 
@@ -52,11 +67,13 @@ After rebuilding, bump `versionCode` in `app/build.gradle.kts`. The app reinstal
 
 ## The publishing calendar
 
-- Posts come out between 6:30 am and 9:30 pm, spread evenly. The feed shows how many are out today and when the next one arrives.
+This applies to the archive.
+
+- Posts come out between 6:30 am and 9:30 pm, spread evenly.
 - A new install starts with three days of backlog so the blog doesn't open empty.
 - **Settings → Publishing** sets 3, 6, 10 or 20 posts a day. Changing it keeps everything already published.
 - **Unlock everything** opens the whole archive now, dated as if the blog had just finished. Turn it off to return to the daily schedule. The schedule keeps running underneath.
-- Inside a post, "Next in *work*" continues the work in order. If the next part isn't out yet, the post says when it arrives.
+- Inside a post, "Next in *work*" continues the work in order. Works can be read straight through, ahead of the calendar.
 - Optional notifications announce new posts. They need no network, because the calendar is computed on the device.
 
 ## Building the app
@@ -67,7 +84,7 @@ Open the project in Android Studio and run the `app` configuration, or:
 ./gradlew :app:assembleDebug
 ```
 
-The build matches Marginal Reader's toolchain (AGP 9, Kotlin 2.4, Compose, Hilt). It no longer needs networking, Room or Coil: the corpus is a bundled SQLite database (with FTS4 for search), and saved posts are stored as ids.
+The build matches Marginal Reader's toolchain (AGP 9, Kotlin 2.4, Compose, Hilt). It no longer needs networking, Room or Coil: the corpus is a bundled SQLite database (with FTS4 for search), and saved posts are stored as ids. The picks and their paintings are bundled assets.
 
 ## Disclaimer
 

@@ -43,12 +43,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.canonreader.app.domain.Neighbour
 import com.canonreader.app.domain.Post
 import com.canonreader.app.domain.readingMinutes
-import com.canonreader.app.domain.toArrivalString
 import com.canonreader.app.domain.toDisplayString
 import com.canonreader.app.ui.components.ErrorState
 import com.canonreader.app.ui.components.GiltRule
 import com.canonreader.app.ui.components.HtmlContent
 import com.canonreader.app.ui.components.OverflowMenu
+import com.canonreader.app.ui.components.ReachedEndEffect
 import com.canonreader.app.ui.components.SelectionClearProvider
 import com.canonreader.app.ui.components.SelectableSurface
 import com.canonreader.app.ui.theme.CanonOnRibbon
@@ -169,11 +169,7 @@ private fun PostDetailPage(
 
         val isRead by viewModel.isRead.collectAsStateWithLifecycle()
         val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-        LaunchedEffect(post.id, listState.canScrollForward) {
-            if (!listState.canScrollForward) {
-                viewModel.markRead()
-            }
-        }
+        ReachedEndEffect(post.id, listState, endIndex = SOURCE_CREDIT_INDEX, onReached = viewModel::markRead)
 
         SelectionClearProvider(clearKey = id) {
             LazyColumn(
@@ -278,12 +274,12 @@ private fun ContinueCard(
 ) {
     OutlinedCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            when {
-                next == null -> Text(
+            when (next) {
+                null -> Text(
                     "The end of ${post.workTitle}.",
                     style = MaterialTheme.typography.titleSmall,
                 )
-                next.isPublished -> {
+                else -> {
                     Text(
                         "Next in ${post.workTitle}",
                         style = MaterialTheme.typography.labelMedium,
@@ -296,25 +292,14 @@ private fun ContinueCard(
                         modifier = Modifier.clickable { onOpenPost(next.id) },
                     )
                 }
-                else -> {
-                    Text(
-                        "The next part of ${post.workTitle}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        next.publishedAt?.let { "arrives ${it.toArrivalString()}" } ?: "arrives soon",
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                }
             }
-            if (previous != null && previous.isPublished) {
+            if (previous != null) {
                 TextButton(onClick = { onOpenPost(previous.id) }) {
                     Text("← Previous: ${previous.title}", maxLines = 1)
                 }
             }
             TextButton(onClick = { onOpenWork(post.workId, post.workTitle) }) {
-                Text("All of ${post.workTitle} so far")
+                Text("All of ${post.workTitle}")
             }
             TextButton(onClick = { onOpenAuthor(post.authorId) }) {
                 Text("More from ${post.authorName}")
@@ -322,6 +307,9 @@ private fun ContinueCard(
         }
     }
 }
+
+/** Position of the source credit in the list: header, body, credit. */
+private const val SOURCE_CREDIT_INDEX = 2
 
 private fun sourceCredit(post: Post): String = buildString {
     append(post.workTitle)

@@ -25,7 +25,7 @@ android {
         // Bump versionCode whenever assets/canon.db.gz changes: the app re-installs
         // its copy of the database when the version code changes.
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "0.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

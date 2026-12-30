@@ -36,11 +36,13 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.canonreader.app.data.PicksRepository
 import com.canonreader.app.notifications.PendingOpenHolder
 import com.canonreader.app.ui.about.AboutScreen
 import com.canonreader.app.ui.author.AuthorScreen
 import com.canonreader.app.ui.explore.ExploreScreen
 import com.canonreader.app.ui.feed.FeedScreen
+import com.canonreader.app.ui.picks.PickScreen
 import com.canonreader.app.ui.post.PostDetailScreen
 import com.canonreader.app.ui.postlist.ListKind
 import com.canonreader.app.ui.postlist.PostListScreen
@@ -54,11 +56,13 @@ object Routes {
     const val EXPLORE = "explore"
     const val SAVED = "saved"
     const val POST = "post/{id}"
+    const val PICK = "pick/{id}"
     const val AUTHOR = "author/{authorId}"
     const val POSTS = "posts?kind={kind}&arg={arg}&title={title}"
     const val ABOUT = "about"
     const val SETTINGS = "settings"
     fun post(id: Long) = "post/$id"
+    fun pick(id: Long) = "pick/$id"
     fun author(id: String) = "author/${Uri.encode(id)}"
     fun posts(kind: String, arg: String, title: String) =
         "posts?kind=${Uri.encode(kind)}&arg=${Uri.encode(arg)}&title=${Uri.encode(title)}"
@@ -79,12 +83,15 @@ fun CanonApp(pendingOpenHolder: PendingOpenHolder) {
 
     LaunchedEffect(pendingPostId) {
         pendingPostId?.let { id ->
-            navController.navigate(Routes.post(id)) { launchSingleTop = true }
+            val route = if (PicksRepository.isPick(id)) Routes.pick(id) else Routes.post(id)
+            navController.navigate(route) { launchSingleTop = true }
             pendingOpenHolder.consume()
         }
     }
 
     val openPost: (Long) -> Unit = { id -> navController.navigate(Routes.post(id)) }
+    val openPick: (Long) -> Unit = { id -> navController.navigate(Routes.pick(id)) }
+    val openArchive: () -> Unit = { navController.navigate(Routes.posts(ListKind.ARCHIVE, "all", "The Archive")) }
     val openAuthor: (String) -> Unit = { id -> navController.navigate(Routes.author(id)) }
     val openWork: (String, String) -> Unit = { workId, title ->
         navController.navigate(Routes.posts(ListKind.WORK, workId, title))
@@ -96,6 +103,8 @@ fun CanonApp(pendingOpenHolder: PendingOpenHolder) {
     NavHost(navController = navController, startDestination = Routes.HOME) {
         composable(Routes.HOME) {
             HomeTabs(
+                onOpenPick = openPick,
+                onOpenArchive = openArchive,
                 onOpenPost = openPost,
                 onOpenAuthor = openAuthor,
                 onSearch = { query ->
@@ -148,6 +157,16 @@ fun CanonApp(pendingOpenHolder: PendingOpenHolder) {
             )
         }
         composable(
+            route = Routes.PICK,
+            arguments = listOf(navArgument("id") { type = NavType.LongType }),
+        ) {
+            PickScreen(
+                onBack = { navController.popBackStack() },
+                onOpenPost = openPost,
+                onOpenPick = openPick,
+            )
+        }
+        composable(
             route = Routes.POST,
             arguments = listOf(navArgument("id") { type = NavType.LongType }),
         ) {
@@ -169,6 +188,8 @@ fun CanonApp(pendingOpenHolder: PendingOpenHolder) {
  */
 @Composable
 private fun HomeTabs(
+    onOpenPick: (Long) -> Unit,
+    onOpenArchive: () -> Unit,
     onOpenPost: (Long) -> Unit,
     onOpenAuthor: (String) -> Unit,
     onSearch: (String) -> Unit,
@@ -225,7 +246,8 @@ private fun HomeTabs(
         ) { page ->
             when (bottomTabs[page].route) {
                 Routes.FEED -> FeedScreen(
-                    onOpenPost = onOpenPost,
+                    onOpenPick = onOpenPick,
+                    onOpenArchive = onOpenArchive,
                     onOpenSaved = showSavedTab,
                     onOpenSettings = onOpenSettings,
                     onOpenAbout = onOpenAbout,

@@ -2,7 +2,8 @@ name: Android
 
 on:
   push:
-    branches: [main]
+    branches: [main, "harden/**"]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -19,8 +20,12 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
+      - name: Run Unit Tests
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
+      - name: Run Android Lint
+        run: ./gradlew :app:lintDebug --no-daemon
       - name: Build debug APK
-        run: ./gradlew :app:assembleDebug
+        run: ./gradlew :app:assembleDebug --no-daemon
       - name: Show annotation-processor classpath
         if: failure()
         run: ./gradlew -q :app:dependencies --configuration kapt | grep -iE "metadata|hilt|room|dagger" || true
@@ -29,8 +34,80 @@ jobs:
           name: canon-debug-apk
           path: app/build/outputs/apk/debug/*.apk
 
+  release-signed:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check signing secrets configured
+        id: check_secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Release signing secrets (KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD) are not configured; skipping signed release build."
+          fi
+      - uses: actions/setup-java@v4
+        if: steps.check_secrets.outputs.ready == 'true'
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.check_secrets.outputs.ready == 'true'
+      - name: Decode release keystore and build signed APK
+        if: steps.check_secrets.outputs.ready == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          LUNAR_HOME_SIGNER_SHA256: ${{ secrets.LUNAR_HOME_SIGNER_SHA256 }}
+        run: |
+          KEYSTORE_PATH="$RUNNER_TEMP/release.keystore"
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_PATH"
+          chmod 600 "$KEYSTORE_PATH"
+          export KEYSTORE_PATH
+          ./gradlew :app:assembleRelease --no-daemon
+          rm -f "$KEYSTORE_PATH"
+      - name: Verify APK signature
+        if: steps.check_secrets.outputs.ready == 'true'
+        run: |
+          APKSIGNER="$(ls -1 "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)"
+          "$APKSIGNER" verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk
+      - name: Publish Signed Release APK
+        if: steps.check_secrets.outputs.ready == 'true' && startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          APK_NAME="CanonReader-${TAG}-signed.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$APK_NAME"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK_NAME" --clobber
+          else
+            gh release create "$TAG" "$APK_NAME" \
+              --title "CanonReader $TAG" \
+              --notes "Signed release APK for CanonReader $TAG (verified with apksigner)."
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.check_secrets.outputs.ready == 'true'
+        with:
+          name: canon-signed-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          retention-days: 14
+
   screenshots:
     needs: build
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

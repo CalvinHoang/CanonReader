@@ -54,6 +54,18 @@ class CanonFeedProvider : ContentProvider() {
             EntryPointAccessors.fromApplication(it, FeedProviderEntryPoint::class.java)
         }
 
+    @Volatile
+    private var cachedImageNames: Set<String>? = null
+
+    private fun allowedImages(): Set<String> {
+        cachedImageNames?.let { return it }
+        val loaded = runCatching {
+            runBlocking { entryPoint()?.picksRepository()?.all() }.orEmpty().mapTo(mutableSetOf()) { it.image }
+        }.getOrDefault(emptySet())
+        if (loaded.isNotEmpty()) cachedImageNames = loaded
+        return loaded
+    }
+
     override fun query(
         uri: Uri,
         projection: Array<out String>?,
@@ -61,6 +73,8 @@ class CanonFeedProvider : ContentProvider() {
         selectionArgs: Array<out String>?,
         sortOrder: String?,
     ): Cursor? {
+        val ctx = context?.applicationContext ?: return null
+        FeedCallerAuth.requireAuthorizedCaller(ctx)
         val ep = entryPoint() ?: return null
         return when (matcher.match(uri)) {
             CODE_META -> queryMeta(ep)
@@ -139,10 +153,12 @@ class CanonFeedProvider : ContentProvider() {
 
     /** Serves a painting straight from the APK. Only files named by a pick can be opened. */
     override fun openAssetFile(uri: Uri, mode: String): AssetFileDescriptor {
+        val ctx = context?.applicationContext ?: throw FileNotFoundException(uri.toString())
+        FeedCallerAuth.requireAuthorizedCaller(ctx)
         if (matcher.match(uri) == CODE_FONT && mode == "r") return openFont(uri)
         val file = uri.lastPathSegment
         val known = matcher.match(uri) == CODE_IMAGE && mode == "r" &&
-            runBlocking { entryPoint()?.picksRepository()?.all() }.orEmpty().any { it.image == file }
+            file != null && !file.contains("..") && file in allowedImages()
         if (!known) throw FileNotFoundException(uri.toString())
         return context!!.assets.openFd("${PicksRepository.ASSET_DIR}/$file")
     }

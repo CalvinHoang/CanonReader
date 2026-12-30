@@ -57,7 +57,8 @@ class MainActivity : ComponentActivity() {
 
     /** Opens the passage [intent] names, if any. */
     private fun openTarget(intent: Intent?): Boolean {
-        val id = intent?.getLongExtra(EXTRA_OPEN_POST_ID, -1L) ?: -1L
+        val id = runCatching { intent?.getLongExtra(EXTRA_OPEN_POST_ID, -1L) ?: -1L }
+            .getOrDefault(-1L)
         if (id >= 0) launchViewModel.open(id)
         return id >= 0
     }

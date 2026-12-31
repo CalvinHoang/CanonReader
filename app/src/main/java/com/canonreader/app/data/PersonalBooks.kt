@@ -13,15 +13,15 @@ internal fun SQLiteDatabase.insertBook(book: Draft, images: Map<String, String>)
             require(!it.moveToFirst()) { "This file is already in your library." }
         }
         execSQL("INSERT INTO my_books VALUES (?,?,?,?,?,?,?,NULL)",
-            arrayOf(work, author, name, book.title, book.parts.size, book.parts.sumOf { it.words }, book.cover?.let(images::get)))
+            arrayOf<Any?>(work, author, name, book.title, book.parts.size, book.parts.sumOf { it.words }, book.cover?.let(images::get)))
         book.parts.forEachIndexed { n, part ->
             val id = book.id(n)
             val plain = part.text.replace('\n', ' ')
             val title = part.heading.ifBlank { plain.take(78) + if (plain.length > 78) "…" else "" }
             val section = partLabel(n, book.parts.size).ifBlank { book.title }
             execSQL("INSERT INTO my_posts VALUES (?,?,?,?,?,?,?,?,?,?,NULL)",
-                arrayOf(id, author, work, n, title, section, plain.take(320), part.html, part.words, part.image?.let(images::get)))
-            execSQL("INSERT INTO my_search(docid,title,body) VALUES (?,?,?)", arrayOf(id, title, plain))
+                arrayOf<Any?>(id, author, work, n, title, section, plain.take(320), part.html, part.words, part.image?.let(images::get)))
+            execSQL("INSERT INTO my_search(docid,title,body) VALUES (?,?,?)", arrayOf<Any?>(id, title, plain))
         }
     }
 }

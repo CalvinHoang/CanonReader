@@ -94,9 +94,9 @@ class Artwork @Inject constructor(
             requireNotNull(store(bytes)) { "Unsupported image." }
         }
         if (whole) {
-            database.get().execSQL("UPDATE my_books SET custom=? WHERE id=?", arrayOf(file, post.workId))
+            database.get().execSQL("UPDATE my_books SET custom=? WHERE id=?", arrayOf<Any?>(file, post.workId))
         } else {
-            database.get().execSQL("UPDATE my_posts SET custom=? WHERE id=?", arrayOf(file, post.id))
+            database.get().execSQL("UPDATE my_posts SET custom=? WHERE id=?", arrayOf<Any?>(file, post.id))
         }
         mix.dayChanged()
     }

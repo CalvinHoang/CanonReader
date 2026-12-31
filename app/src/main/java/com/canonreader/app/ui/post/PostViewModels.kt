@@ -49,6 +49,7 @@ class PostPagerViewModel @Inject constructor(
 @HiltViewModel
 class PostDetailViewModel @Inject constructor(
     private val repository: CanonRepository,
+    val artwork: com.canonreader.app.data.Artwork,
     private val savedStore: SavedStore,
     private val readStore: ReadStore,
     private val bookStore: BookStore,

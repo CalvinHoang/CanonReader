@@ -93,8 +93,8 @@ class FeedViewModel @Inject constructor(
             val open = books.open()
             UiState(
                 books = open,
-                cover = open.firstOrNull()?.let { frontPage.cover(it.part.workId) },
-                mix = mix.out().filterNot { it.isRead }.map { it.book to frontPage.cover(it.book.part.workId) },
+                cover = open.firstOrNull()?.let { frontPage.cover(it.part) },
+                mix = mix.out().filterNot { it.isRead }.map { it.book to frontPage.cover(it.book.part) },
                 offers = books.offers(),
                 isLoaded = true,
             )

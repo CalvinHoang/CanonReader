@@ -1,6 +1,8 @@
 package com.canonreader.app.feed
 
 import android.content.ContentProvider
+import com.canonreader.app.data.artFile
+import com.canonreader.app.data.localName
 import android.content.ContentValues
 import android.content.Context
 import android.content.UriMatcher
@@ -157,6 +159,12 @@ class CanonFeedProvider : ContentProvider() {
         FeedCallerAuth.requireAuthorizedCaller(ctx)
         if (matcher.match(uri) == CODE_FONT && mode == "r") return openFont(uri)
         val file = uri.lastPathSegment
+        if (matcher.match(uri) == CODE_IMAGE && mode == "r" && file != null && localName.matches(file)) {
+            val visible = runBlocking { entryPoint()?.frontPage()?.rows().orEmpty().any { it.image == file } }
+            if (!visible) throw FileNotFoundException(file)
+            val image = ctx.artFile(file)
+            return AssetFileDescriptor(ParcelFileDescriptor.open(image, ParcelFileDescriptor.MODE_READ_ONLY), 0, image.length())
+        }
         val known = matcher.match(uri) == CODE_IMAGE && mode == "r" &&
             file != null && !file.contains("..") && file in allowedImages()
         if (!known) throw FileNotFoundException(uri.toString())

@@ -100,8 +100,30 @@ Open the project in Android Studio and run the `app` configuration, or:
 ./gradlew :app:assembleDebug
 ```
 
-The build matches Marginal Reader's toolchain (AGP 9, Kotlin 2.4, Compose, Hilt). It no longer needs networking, Room or Coil: the corpus is a bundled SQLite database (with FTS4 for search), and saved posts are stored as ids. The picks and their paintings are bundled assets.
+The build matches Marginal Reader's toolchain (AGP 9, Kotlin 2.4, Compose, Hilt). Reading works offline: the corpus is a bundled SQLite database (with FTS4 for search), and saved posts are stored as ids. The picks and their paintings are bundled assets.
 
 ## Disclaimer
 
 Canon is an independent project. It is not affiliated with Standard Ebooks, Project Gutenberg, Marginal Revolution or the translators' publishers.
+
+## Personal library
+
+In Explore, choose **Import book** and check the title, author and first passage before saving.
+Supports DRM-free EPUB (32 MiB archive, 48 MiB expanded, 8 MiB text), UTF-8 TXT, Markdown and HTML
+(8 MiB). Markdown is read as text with heading boundaries. This is a reading copy, not a facsimile.
+EPUB spine order, chapter breaks and paragraphs guide segmentation. A passage can have one lead
+illustration. Scripts and remote resources are never loaded. Keep the source file.
+
+The imported catalogue and its search index live in personal.db in Android's private no-backup
+directory. Replacing canon.db does not replace this data. IDs come from the source file's SHA-256
+and the passage number. Reimporting an identical file is blocked, even under a different filename.
+Editing the file creates a different edition. Existing progress, latest completion timestamps and
+bookmarks use the same stores as bundled books. Android can back up preferences, not book files or
+artwork. Clearing storage or uninstalling removes the local library.
+
+Open an imported passage and tap **Artwork** to choose or reset a passage or book image.
+Precedence is passage override, book override, embedded illustration, embedded cover, then local
+keyword and theme matching. The 48 curated picks are unchanged. Explore → Paintings optionally
+caches up to 1,000 public-domain images from the Art Institute of Chicago. Only the fixed catalogue
+query and public image requests use the network. Pause and resume as needed. Imported content can
+appear in the same widgets and authorised Lunar Home feed as other books.

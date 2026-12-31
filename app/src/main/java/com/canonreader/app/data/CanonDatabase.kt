@@ -19,7 +19,7 @@ import javax.inject.Singleton
 /**
  * The corpus ships inside the APK as assets/canon.db.gz (built by pipeline/build.py).
  * On first launch, and whenever the app's version code changes, it is unpacked into
- * the app's files directory and opened read-only.
+ * the app's files directory and queried through views alongside the durable personal library.
  */
 @Singleton
 class CanonDatabase @Inject constructor(
@@ -50,7 +50,23 @@ class CanonDatabase @Inject constructor(
             check(tmp.renameTo(file)) { "Couldn't install the bundled library" }
             prefs.edit { putInt(KEY_VERSION, BuildConfig.VERSION_CODE) }
         }
-        return SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY)
+        return SQLiteDatabase.openOrCreateDatabase(File(context.noBackupFilesDir, "personal.db"), null).apply {
+            // ATTACH disables WAL. Views belong only to this connection, never to the APK DB.
+            execSQL("ATTACH DATABASE ? AS bundled", arrayOf(file.path))
+            execSQL("CREATE TABLE IF NOT EXISTS my_books(id TEXT PRIMARY KEY, author_id TEXT, name TEXT, title TEXT, post_count INTEGER, words INTEGER, cover TEXT, custom TEXT)")
+            execSQL("CREATE TABLE IF NOT EXISTS my_posts(id INTEGER PRIMARY KEY, author_id TEXT, work_id TEXT, work_seq INTEGER, title TEXT, section TEXT, excerpt TEXT, html TEXT, words INTEGER, illustration TEXT, custom TEXT, UNIQUE(work_id,work_seq))")
+            execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS my_search USING fts4(content='', title, body, tokenize=unicode61)")
+            execSQL("""CREATE TEMP VIEW authors AS
+                SELECT * FROM bundled.authors UNION ALL
+                SELECT author_id, name, '', 'Personal library', 100000 + min(rowid), sum(post_count), sum(words)
+                FROM my_books GROUP BY author_id""")
+            execSQL("""CREATE TEMP VIEW works AS
+                SELECT * FROM bundled.works UNION ALL
+                SELECT id, author_id, title, NULL, NULL, 100000 + rowid, post_count, words FROM my_books""")
+            execSQL("""CREATE TEMP VIEW posts AS
+                SELECT * FROM bundled.posts UNION ALL
+                SELECT id, author_id, work_id, work_seq, title, section, excerpt, html, words FROM my_posts""")
+        }
     }
 
     /**

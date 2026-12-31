@@ -181,6 +181,7 @@ private fun PostDetailPage(
             ) {
                 item {
                     Column {
+                        if (post.workId.startsWith("personal-")) PersonalPicture(post, viewModel.artwork)
                         PostHeader(post = post, onOpenWork = onOpenWork, onOpenAuthor = onOpenAuthor)
                         if (state.recap.isNotBlank()) Recap(state.recap)
                     }

@@ -25,13 +25,14 @@ class FrontPage @Inject constructor(
     private val books: BooksRepository,
     private val picks: PicksRepository,
     private val mix: MixRepository,
+    private val art: Artwork,
 ) {
     suspend fun rows(): List<FrontRow> {
         val open = books.open()
         val bookRows = open.mapIndexed { index, book ->
-            row(book, if (open.size == 1) "Your book" else "Your books", if (index == 0) cover(book.part.workId).orEmpty() else "")
+            row(book, if (open.size == 1) "Your book" else "Your books", if (index == 0) cover(book.part).orEmpty() else "")
         }
-        val mixRows = mix.out().map { row(it.book, "Today", cover(it.book.part.workId).orEmpty(), it.isRead) }
+        val mixRows = mix.out().map { row(it.book, "Today", cover(it.book.part).orEmpty(), it.isRead) }
         return bookRows + mixRows
     }
 
@@ -48,7 +49,8 @@ class FrontPage @Inject constructor(
     )
 
     /** The painting of a passage from the same work, if there is one. */
-    suspend fun cover(workId: String): String? = picks.all().firstOrNull { it.workId == workId }?.image
+    suspend fun cover(post: com.canonreader.app.domain.Post): String? =
+        art.resolve(post)?.image ?: picks.all().firstOrNull { it.workId == post.workId }?.image
 }
 
 /** "Apology, part 3 of 8". */

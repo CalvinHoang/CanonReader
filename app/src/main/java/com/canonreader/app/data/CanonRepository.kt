@@ -8,6 +8,8 @@ import com.canonreader.app.domain.Post
 import com.canonreader.app.domain.Work
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -29,9 +31,17 @@ class CanonRepository @Inject constructor(
         return withContext(Dispatchers.IO) { block(db) }
     }
 
+    private val catalogue = Mutex()
+
+    internal suspend fun importBook(book: Draft, art: Map<String, String>) = catalogue.withLock {
+        read { it.insertBook(book, art) }
+        parts = null
+        totalPosts = -1
+    }
+
     /** Loads the small author and work tables once. */
-    private suspend fun ensureMeta() {
-        if (authorsMeta != null && worksMeta != null && totalPosts >= 0) return
+    private suspend fun ensureMeta() = catalogue.withLock {
+        if (authorsMeta != null && worksMeta != null && totalPosts >= 0) return@withLock
         read { db ->
             val authors = mutableListOf<Author>()
             db.rawQuery("SELECT id, name, years, note, post_count, words FROM authors ORDER BY sort", null).use { c ->
@@ -145,13 +155,13 @@ class CanonRepository @Inject constructor(
     @Volatile private var parts: Map<String, List<Long>>? = null
 
     /** The post ids of every work, in reading order. */
-    suspend fun partIds(): Map<String, List<Long>> = parts ?: read { db ->
+    suspend fun partIds(): Map<String, List<Long>> = catalogue.withLock { parts ?: read { db ->
         val ids = HashMap<String, MutableList<Long>>()
         db.rawQuery("SELECT work_id, id FROM posts ORDER BY work_id, work_seq", null).use { c ->
             while (c.moveToNext()) ids.getOrPut(c.getString(0)) { mutableListOf() } += c.getLong(1)
         }
         ids
-    }.also { parts = it }
+    }.also { parts = it } }
 
     /** Lightweight (id, authorId) index of every post. */
     suspend fun postAuthors(): List<Pair<Long, String>> = read { db ->

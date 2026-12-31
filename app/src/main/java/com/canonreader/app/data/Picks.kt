@@ -88,6 +88,6 @@ class PicksRepository @Inject constructor(
          */
         const val ID_BASE = 1_000_000L
 
-        fun isPick(id: Long): Boolean = id >= ID_BASE
+        fun isPick(id: Long): Boolean = id in ID_BASE until 2_000_000L
     }
 }

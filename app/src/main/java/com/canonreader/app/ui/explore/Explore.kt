@@ -129,6 +129,7 @@ fun ExploreScreen(
             modifier = Modifier.padding(innerPadding).fillMaxSize(),
         ) {
             item(key = "search") { SearchField(onSearch = onSearch) }
+            item(key = "imports") { LibraryTools(viewModel::reload) }
             item(key = "passage") {
                 Row(Modifier.padding(horizontal = 16.dp)) {
                     AssistChip(

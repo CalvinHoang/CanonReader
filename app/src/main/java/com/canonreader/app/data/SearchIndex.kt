@@ -41,15 +41,26 @@ class SearchIndex @Inject constructor(
     /** The ids of the posts matching the FTS query [match], in order. */
     suspend fun search(match: String, offset: Int, limit: Int): List<Long> {
         val db = get()
+        val personal = library.get()
         return withContext(Dispatchers.IO) {
-            db.rawQuery("SELECT docid FROM posts_fts WHERE posts_fts MATCH ? ORDER BY docid LIMIT $limit OFFSET $offset", arrayOf(match)).use { c ->
-                buildList { while (c.moveToNext()) add(c.getLong(0)) }
+            fun ids(source: SQLiteDatabase, table: String, count: Int, skip: Int): List<Long> =
+                source.rawQuery("SELECT docid FROM $table WHERE $table MATCH ? ORDER BY docid LIMIT $count OFFSET $skip", arrayOf(match)).use { c ->
+                    buildList { while (c.moveToNext()) add(c.getLong(0)) }
+                }
+            val first = ids(db, "posts_fts", limit, offset)
+            if (first.size == limit) return@withContext first
+            val skip = if (first.isNotEmpty() || offset == 0) 0 else {
+                db.rawQuery("SELECT count(*) FROM posts_fts WHERE posts_fts MATCH ?", arrayOf(match)).use {
+                    it.moveToFirst()
+                    offset - it.getInt(0)
+                }
             }
+            first + ids(personal, "my_search", limit - first.size, skip)
         }
     }
 
     private fun open(posts: SQLiteDatabase): SQLiteDatabase {
-        val version = posts.rawQuery("SELECT value FROM meta WHERE key = 'version'", null).use { c ->
+        val version = posts.rawQuery("SELECT value FROM bundled.meta WHERE key = 'version'", null).use { c ->
             c.moveToFirst()
             c.getString(0)
         }
@@ -68,7 +79,7 @@ class SearchIndex @Inject constructor(
         index.execSQL("CREATE VIRTUAL TABLE posts_fts USING fts4(content=\"\", title, body, tokenize=unicode61)")
         index.transaction {
             compileStatement("INSERT INTO posts_fts(docid, title, body) VALUES (?, ?, ?)").use { insert ->
-                posts.rawQuery("SELECT id, title, html FROM posts ORDER BY id", null).use { c ->
+                posts.rawQuery("SELECT id, title, html FROM bundled.posts ORDER BY id", null).use { c ->
                     while (c.moveToNext()) {
                         insert.bindLong(1, c.getLong(0))
                         insert.bindString(2, c.getString(1))

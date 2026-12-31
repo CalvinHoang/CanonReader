@@ -69,6 +69,7 @@ class Artwork @Inject constructor(
             if (!c.moveToFirst()) return@withContext null
             for (i in 0..3) {
                 val file = c.getString(i) ?: continue
+                if (file == "match") break
                 if (context.artFile(file).exists()) return@withContext Picture(file, if (i < 2) "Your image" else "From the book")
             }
             c.getString(4)
@@ -86,9 +87,9 @@ class Artwork @Inject constructor(
 
     internal val museum by lazy { Museum(context, this) }
 
-    internal suspend fun choose(post: Post, whole: Boolean, uri: Uri?) = withContext(Dispatchers.IO) {
+    internal suspend fun choose(post: Post, whole: Boolean, uri: Uri?, match: Boolean = false) = withContext(Dispatchers.IO) {
         require(post.workId.startsWith("personal-"))
-        val file = uri?.let {
+        val file = if (match) "match" else uri?.let {
             require(it.scheme == "content")
             val bytes = context.contentResolver.openInputStream(it)!!.use { stream -> stream.bounded(16 shl 20) }
             requireNotNull(store(bytes)) { "Unsupported image." }

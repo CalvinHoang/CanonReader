@@ -58,6 +58,7 @@ internal object BookParser {
         var illustration: String? = null
         val lines = mutableListOf<String>()
         var count = 0
+        var characters = 0
 
         fun flush() {
             if (lines.isEmpty()) return
@@ -65,6 +66,7 @@ internal object BookParser {
             parts += Part(heading, lines.joinToString("\n"), illustration)
             lines.clear()
             count = 0
+            characters = 0
             illustration = null
         }
 
@@ -78,9 +80,10 @@ internal object BookParser {
             // Bound even unbroken OCR output so each SQLite row fits a cursor window.
             for (piece in line.chunked(24000)) {
                 val words = Regex("\\S+").findAll(piece).count()
-                if (count + words > 2000 || count >= 1400) flush()
+                if (count + words > 2000 || count >= 1400 || characters + piece.length > 48000) flush()
                 lines += piece
                 count += words
+                characters += piece.length
                 if (piece.length >= 24000) flush()
             }
         }

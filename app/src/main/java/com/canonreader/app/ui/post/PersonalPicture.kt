@@ -21,10 +21,10 @@ internal fun PersonalPicture(post: Post, artwork: Artwork) {
     var error by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(post.id) { picture = runCatching { artwork.resolve(post) }.getOrNull() }
-    fun change(uri: android.net.Uri?) {
+    fun change(uri: android.net.Uri?, match: Boolean = false) {
         scope.launch {
             error = runCatching {
-                artwork.choose(post, book, uri)
+                artwork.choose(post, book, uri, match)
                 picture = artwork.resolve(post)
             }.isFailure
         }
@@ -45,6 +45,11 @@ internal fun PersonalPicture(post: Post, artwork: Artwork) {
                         menu = false
                         book = whole
                         picker.launch(arrayOf("image/*"))
+                    })
+                    DropdownMenuItem(text = { Text("Match paintings for $label") }, onClick = {
+                        menu = false
+                        book = whole
+                        change(null, match = true)
                     })
                     DropdownMenuItem(text = { Text("Reset $label image") }, onClick = {
                         menu = false

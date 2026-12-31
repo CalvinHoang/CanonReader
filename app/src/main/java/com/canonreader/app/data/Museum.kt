@@ -37,14 +37,17 @@ internal class Museum(private val context: Context, private val artwork: Artwork
 
     suspend fun download(progress: (Int) -> Unit) = withContext(Dispatchers.IO) {
         val query = """{"query":{"bool":{"filter":[{"term":{"is_public_domain":true}},{"match_phrase":{"artwork_type_title":"Painting"}},{"exists":{"field":"image_id"}}]}}}"""
-        val url = "https://api.artic.edu/api/v1/artworks/search?params=" + android.net.Uri.encode(query) +
-            "&fields=id,image_id,title,artist_title,thumbnail,term_titles,is_public_domain,artwork_type_title&limit=50"
+        val params = JSONObject(query)
+            .put("fields", "id,image_id,title,artist_title,thumbnail,term_titles,is_public_domain,artwork_type_title")
+            .put("limit", 50)
+        val url = "https://api.artic.edu/api/v1/artworks/search?params="
         var count = collection().size
         progress(count)
         for (page in 1..60) {
             if (count >= 1000) break
             delay(1100)
-            val items = JSONObject(fetch("$url&page=$page").decodeToString()).getJSONArray("data")
+            val request = url + android.net.Uri.encode(params.put("page", page).toString())
+            val items = JSONObject(fetch(request).decodeToString()).getJSONArray("data")
             if (items.length() == 0) break
             for (i in 0 until items.length()) {
                 val item = items.getJSONObject(i)

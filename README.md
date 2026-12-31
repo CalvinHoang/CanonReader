@@ -122,6 +122,7 @@ bookmarks use the same stores as bundled books. Android can back up preferences,
 artwork. Clearing storage or uninstalling removes the local library.
 
 Open an imported passage and tap **Artwork** to choose or reset a passage or book image.
+Select **Match paintings** to use automatic matching even when a cover is available.
 Precedence is passage override, book override, embedded illustration, embedded cover, then local
 keyword and theme matching. The 48 curated picks are unchanged. Explore → Paintings optionally
 caches up to 1,000 public-domain images from the Art Institute of Chicago. Only the fixed catalogue

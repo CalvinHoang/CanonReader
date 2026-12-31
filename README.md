@@ -127,3 +127,10 @@ keyword and theme matching. The 48 curated picks are unchanged. Explore → Pain
 caches up to 1,000 public-domain images from the Art Institute of Chicago. Only the fixed catalogue
 query and public image requests use the network. Pause and resume as needed. Imported content can
 appear in the same widgets and authorised Lunar Home feed as other books.
+
+For bulk import use **Explore → Connect folder** and choose a dedicated directory in Android's
+file picker. Read-only access covers subfolders. Canon scans when connected and on each cold
+start. **Rescan folder** checks for new files while the app is open. Unchanged files are skipped
+by size and modification time when available, then duplicate contents by fingerprint. Files with
+no author metadata appear under Unknown author. Disconnect releases access without deleting books,
+saved passages or progress. The scanner never edits the source folder.

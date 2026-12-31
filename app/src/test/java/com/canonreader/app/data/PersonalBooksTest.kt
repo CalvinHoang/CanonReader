@@ -15,6 +15,14 @@ import java.util.zip.ZipOutputStream
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class PersonalBooksTest {
+    @Test fun folderAcceptsOnlySupportedFiles() {
+        assertTrue(BookFolder.supports("A Book.EPUB"))
+        assertTrue(BookFolder.supports("Notes.md"))
+        assertFalse(BookFolder.supports("photo.jpg"))
+        assertFalse(BookFolder.supports("book.epub.zip"))
+        assertFalse(BookFolder.supports("txt"))
+    }
+
     @Test fun epubSpineAndArtwork() {
         val output = ByteArrayOutputStream()
         ZipOutputStream(output).use { zip ->

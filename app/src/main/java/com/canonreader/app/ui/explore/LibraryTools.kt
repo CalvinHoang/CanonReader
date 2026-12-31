@@ -24,7 +24,7 @@ import javax.inject.Inject
 @HiltViewModel
 class LibraryToolsModel @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val repository: CanonRepository,
+    val folder: BookFolder,
     private val artwork: Artwork,
     private val mix: MixRepository,
 ) : ViewModel() {
@@ -52,9 +52,7 @@ class LibraryToolsModel @Inject constructor(
                     val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
                         if (it.moveToFirst()) it.getString(0) else null
                     } ?: "book"
-                    val limit = if (name.endsWith(".epub", true)) 32 else 8
-                    val bytes = resolver.openInputStream(uri)!!.use { it.bounded(limit shl 20) }
-                    BookParser.parse(bytes, name)
+                    BookParser.parse(folder.readFile(uri, name), name)
                 }
                 status = ""
             } catch (e: CancellationException) { throw e }
@@ -71,14 +69,7 @@ class LibraryToolsModel @Inject constructor(
             busy = true
             status = "Adding book…"
             try {
-                withContext(Dispatchers.IO) {
-                    val names = (book.parts.mapNotNull { it.image } + listOfNotNull(book.cover)).distinct()
-                    val files = names.mapNotNull { key ->
-                        ensureActive()
-                        book.images[key]?.let { artwork.store(it) }?.let { key to it }
-                    }.toMap()
-                    repository.importBook(book, files)
-                }
+                folder.save(book)
                 added++
                 mix.dayChanged()
                 status = "Added ${book.title} under ${book.author.ifBlank { "Unknown author" }}."
@@ -111,14 +102,37 @@ class LibraryToolsModel @Inject constructor(
 @Composable
 internal fun LibraryTools(reload: () -> Unit, model: LibraryToolsModel = hiltViewModel()) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(model::pick) }
+    val folder = model.folder
+    val tree = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { it?.let(folder::connect) }
+    val connected by folder.connected.collectAsState()
+    val scanning by folder.running.collectAsState()
+    val progress by folder.progress.collectAsState()
+    val revision by folder.revision.collectAsState()
+    var consent by remember { mutableStateOf(false) }
+    if (consent) AlertDialog(
+        onDismissRequest = { consent = false },
+        title = { Text("Connect a books folder") },
+        text = { Text("All EPUB, TXT, Markdown and HTML files in this folder and its subfolders will be imported now and checked on launch. Choose a dedicated books folder. Excerpts and pictures may appear on widgets and Lunar Home. Disconnecting stops scans and keeps imported books.") },
+        dismissButton = { TextButton(onClick = { consent = false }) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = { consent = false; tree.launch(null) }) { Text("Choose folder") } },
+    )
     var confirm by remember { mutableStateOf(false) }
-    LaunchedEffect(model.added) { if (model.added > 0) reload() }
+    LaunchedEffect(model.added, revision) { if (model.added > 0 || revision > 0) reload() }
     Column(Modifier.padding(horizontal = 16.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             AssistChip(onClick = { picker.launch(arrayOf("*/*")) }, enabled = !model.busy, label = { Text("Import book") })
             AssistChip(onClick = { if (model.downloading) model.paintings() else confirm = true },
                 label = { Text(if (model.downloading) "Pause · ${model.count}/1000" else "Paintings · ${model.count}") })
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (connected) {
+                AssistChip(onClick = folder::refresh, enabled = !scanning, label = { Text("Rescan folder") })
+                TextButton(onClick = folder::disconnect) { Text("Disconnect") }
+            } else {
+                AssistChip(onClick = { consent = true }, enabled = !scanning, label = { Text("Connect folder") })
+            }
+        }
+        if (progress.isNotBlank()) Text(progress, style = MaterialTheme.typography.bodySmall)
         if (model.status.isNotBlank()) Text(model.status, style = MaterialTheme.typography.bodySmall)
     }
     if (confirm) AlertDialog(

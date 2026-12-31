@@ -42,10 +42,13 @@ class CanonApplication : Application() {
     @Inject
     lateinit var themePreferences: dagger.Lazy<ThemePreferences>
 
+    @Inject lateinit var bookFolder: dagger.Lazy<com.canonreader.app.data.BookFolder>
+
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     override fun onCreate() {
         super.onCreate()
+        bookFolder.get().refresh()
         // Versions up to 0.4 checked for new posts in the background.
         appScope.launch { runCatching { WorkManager.getInstance(this@CanonApplication).cancelUniqueWork("new-posts-periodic") } }
 

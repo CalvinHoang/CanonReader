@@ -11,7 +11,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.ui.draw.alpha
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -65,13 +67,14 @@ class FeedViewModel @Inject constructor(
     private val canon: CanonRepository,
     private val frontPage: FrontPage,
     private val mix: MixRepository,
+    private val reads: com.canonreader.app.data.ReadStore,
 ) : ViewModel() {
     data class UiState(
         val books: List<OpenBook> = emptyList(),
         /** Painting for the book at the top. */
         val cover: String? = null,
-        /** The set of books at random, still to be read, each with a painting if there is one. */
-        val mix: List<Pair<OpenBook, String?>> = emptyList(),
+        val today: MixRepository.Today = MixRepository.Today(),
+        val covers: Map<Long, String?> = emptyMap(),
         val offers: List<BookOffer> = emptyList(),
         val isLoaded: Boolean = false,
     )
@@ -80,7 +83,7 @@ class FeedViewModel @Inject constructor(
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     init {
-        viewModelScope.launch { merge(books.shelf, mix.changes).collect { load() } }
+        viewModelScope.launch { merge(books.shelf, mix.changes, reads.entries).collect { load() } }
     }
 
     /** Also runs each time the feed comes back on screen, to pick up a new day. */
@@ -91,14 +94,20 @@ class FeedViewModel @Inject constructor(
     private suspend fun load() {
         runCatching {
             val open = books.open()
+            val today = mix.today()
             UiState(
                 books = open,
                 cover = open.firstOrNull()?.let { frontPage.cover(it.part) },
-                mix = mix.out().filterNot { it.isRead }.map { it.book to frontPage.cover(it.book.part) },
+                today = today,
+                covers = today.rows.filterNot { it.isRead }.associate { it.book.part.id to frontPage.cover(it.book.part) },
                 offers = books.offers(),
                 isLoaded = true,
             )
         }.onSuccess { _state.value = it }
+    }
+
+    fun advance(token: Long) {
+        viewModelScope.launch { mix.advance(token) }
     }
 
     fun shuffle() {
@@ -153,17 +162,42 @@ fun FeedScreen(
                     onPutDown = { viewModel.putDown(book.book.workId) },
                 )
             }
-            if (state.mix.isNotEmpty()) {
+            val today = state.today
+            if (today.rows.isNotEmpty()) {
                 item(key = "today") {
                     Row(Modifier.padding(start = 16.dp, top = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Today", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                        IconButton(onClick = viewModel::shuffle) {
+                        Text(today.heading, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).padding(vertical = 10.dp))
+                        if (!today.complete) IconButton(onClick = viewModel::shuffle) {
                             Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle", tint = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
-                items(state.mix, key = { (book, _) -> "mix-${book.book.workId}" }) { (book, cover) ->
-                    BookCard(book, cover, onClick = { onOpenPost(book.part.id) }, onPutDown = null)
+                items(today.rows, key = { "mix-${it.book.part.id}" }) { row ->
+                    val book = row.book
+                    if (row.isRead) {
+                        Row(
+                            Modifier.fillMaxWidth().clickable { onOpenPost(book.part.id) }
+                                .alpha(0.68f).padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Filled.Check, contentDescription = "Completed", tint = MaterialTheme.colorScheme.primary)
+                            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                Text(book.label(), style = MaterialTheme.typography.titleSmall)
+                                Text(book.part.title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    } else {
+                        BookCard(book, state.covers[book.part.id], onClick = { onOpenPost(book.part.id) }, onPutDown = null)
+                    }
+                }
+                today.nextToken?.let { token ->
+                    item(key = "continue-set") {
+                        OutlinedButton(
+                            onClick = { viewModel.advance(token) },
+                            modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        ) { Text(today.nextLabel) }
+                    }
                 }
             }
             if (state.offers.isNotEmpty()) {
@@ -177,7 +211,7 @@ fun FeedScreen(
                         Modifier.fillMaxWidth().padding(16.dp).padding(bottom = 16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        if (state.mix.isEmpty()) {
+                        if (today.rows.isEmpty() && state.books.isEmpty()) {
                             Text(
                                 "You've read the whole library.",
                                 style = MaterialTheme.typography.bodyMedium,

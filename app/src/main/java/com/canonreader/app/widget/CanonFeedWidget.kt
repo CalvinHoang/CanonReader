@@ -124,7 +124,7 @@ private fun FeedWidgetContent(
                     .clickable(actionStartActivity(openAppIntent)),
             ) {
                 Text(
-                    text = "Canon",
+                    text = posts.firstOrNull { it.inSet }?.section?.takeUnless { it == "Today" } ?: "Canon",
                     style = TextStyle(
                         color = palette.accent,
                         fontSize = 14.sp,
@@ -203,7 +203,7 @@ private fun FeedWidgetRow(
     val openPostIntent = Intent(context, MainActivity::class.java).apply {
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         data = Uri.parse("canonreader://feed-widget/$appWidgetId/post/${post.id}")
-        putExtra(MainActivity.EXTRA_OPEN_POST_ID, post.id)
+        putExtra(if (post.continuation) MainActivity.EXTRA_NEXT_SET else MainActivity.EXTRA_OPEN_POST_ID, post.id)
     }
 
     Column(
@@ -215,15 +215,19 @@ private fun FeedWidgetRow(
             modifier = GlanceModifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 10.dp),
-        ) {
+        ) content@{
             Row(
                 modifier = GlanceModifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = post.title,
+                    text = if (post.isRead) "✓  ${post.title}" else post.title,
                     style = TextStyle(
-                        color = palette.ink,
+                        color = when {
+                            post.continuation -> palette.accent
+                            post.isRead -> palette.muted
+                            else -> palette.ink
+                        },
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Medium,
                     ),
@@ -231,7 +235,8 @@ private fun FeedWidgetRow(
                     modifier = GlanceModifier.defaultWeight(),
                 )
             }
-            if (post.excerpt.isNotBlank()) {
+            if (post.continuation) return@content
+            if (!post.isRead && post.excerpt.isNotBlank()) {
                 Spacer(GlanceModifier.height(3.dp))
                 Text(
                     text = post.excerpt,

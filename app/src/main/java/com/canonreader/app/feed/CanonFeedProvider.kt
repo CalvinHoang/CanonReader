@@ -130,7 +130,7 @@ class CanonFeedProvider : ContentProvider() {
                     // Keep finished cycle passages visible on the feed, marked as read.
                     if (row.isRead) 1 else 0,
                     row.minutes,
-                    MainActivity.EXTRA_OPEN_POST_ID,
+                    if (row.continuation) MainActivity.EXTRA_NEXT_SET else MainActivity.EXTRA_OPEN_POST_ID,
                     if (row.image.isBlank()) "" else "content://$AUTHORITY/$PATH_IMAGE/${row.image}",
                     row.section,
                 ),

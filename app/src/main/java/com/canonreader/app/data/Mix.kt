@@ -28,7 +28,7 @@ private fun List<MixBook>.draw(random: Random): MixBook {
 
 /**
  * Which books are in the front page's set of four. The books are a lottery; the parts of each
- * come in order. A set lasts until it is finished, the day ends or the reader shuffles.
+ * come in order. A set lasts until the day ends or the reader asks for another.
  */
 object MixRotation {
     const val SLOTS = 4
@@ -49,7 +49,7 @@ object MixRotation {
         val byId = books.associateBy { it.workId }
         // A book that leaves the lottery leaves the set too, and another fills its place.
         val current = slots.filter { it.since == today && (isRead(it) || it.workId in byId) }.take(SLOTS)
-        val kept = if (shuffle || current.all(isRead)) emptyList() else current
+        val kept = if (shuffle) emptyList() else current
         val passedOver = slots.filter { it !in kept && !isRead(it) && !isStarted(it) }.map { it.workId }.toSet()
         val authors = kept.mapNotNull { byId[it.workId]?.authorId }.toMutableSet()
         val left = books.filter { book -> kept.none { it.workId == book.workId } }.toMutableList()
@@ -122,15 +122,50 @@ class MixRepository @Inject constructor(
     /** Goes up when the reader shuffles or changes the lottery, and when the day changes. */
     val changes: StateFlow<Int> = _changes.asStateFlow()
 
-    /** The current set, with the parts already read last. */
-    suspend fun out(): List<Out> {
-        val slots = mutex.withLock { draw(shuffle = false) }
+    data class Today(
+        val rows: List<Out> = emptyList(),
+        val heading: String = "Today",
+        val nextToken: Long? = null,
+        val nextLabel: String = "Read another four",
+    ) {
+        val complete get() = rows.isNotEmpty() && rows.all { it.isRead }
+    }
+
+    suspend fun out(): List<Out> = today().rows
+
+    /** Keep the rows, heading and continuation action on the same draw. */
+    suspend fun today(): Today = mutex.withLock {
+        val slots = draw(shuffle = false)
         val parts = canon.partIds()
-        return slots.mapNotNull { slot ->
+        val rows = slots.mapNotNull { slot ->
             val post = canon.postInWork(slot.workId, slot.part) ?: return@mapNotNull null
             val count = parts[slot.workId]?.size ?: return@mapNotNull null
             Out(OpenBook(Book(slot.workId, slot.part), post, count, store.place(post)), readStore.isRead(post.id))
         }.sortedBy { it.isRead }
+        val finished = rows.isNotEmpty() && rows.all { it.isRead }
+        val count = readStore.entries.value.count {
+            !PicksRepository.isPick(it.postId) && it.epochDay() == slots.firstOrNull()?.since
+        }
+        val heading = when {
+            finished -> "${rows.size} of ${rows.size} completed"
+            else -> "Today"
+        } + if (count > MixRotation.SLOTS) " · $count passages read today" else ""
+        val available = if (finished) candidates().size else 0
+        Today(rows, heading, if (available > 0) prefs.getLong(KEY_TOKEN, 0L) else null,
+            if (available >= MixRotation.SLOTS) "Read another four" else "Keep reading")
+    }
+
+    /** Ignore double taps and actions from an old launcher or widget snapshot. */
+    suspend fun advance(token: Long) {
+        mutex.withLock {
+            val slots = draw(shuffle = false)
+            if (token <= 0 || prefs.getLong(KEY_TOKEN, 0L) != token || slots.isEmpty()) return
+            val ids = canon.partIds()
+            val read = readStore.readIds()
+            if (slots.any { ids[it.workId]?.getOrNull(it.part) !in read }) return
+            draw(shuffle = true)
+        }
+        _changes.update { it + 1 }
     }
 
     /** Replaces the set with a new one. */
@@ -173,8 +208,11 @@ class MixRepository @Inject constructor(
             isRead = { slot -> parts[slot.workId]?.getOrNull(slot.part) in read },
             isStarted = { store.place(it.workId, it.part) > 0f },
         )
-        if (next != before) {
-            prefs.edit { putString(KEY_SLOTS, next.joinToString(",") { "${it.workId}:${it.part}:${it.since}" }) }
+        if (next != before || !prefs.contains(KEY_TOKEN)) {
+            prefs.edit {
+                putString(KEY_SLOTS, next.joinToString(",") { "${it.workId}:${it.part}:${it.since}" })
+                putLong(KEY_TOKEN, java.security.SecureRandom().nextLong().ushr(2) or (1L shl 61))
+            }
         }
         return next
     }
@@ -211,6 +249,7 @@ class MixRepository @Inject constructor(
         const val ALL = 0
         val SIZES = listOf(ALL, 4, 8, 12)
 
+        private const val KEY_TOKEN = "draw_token"
         private const val KEY_SLOTS = "slots"
         private const val KEY_SIZE = "size"
         private const val KEY_POOL = "pool"

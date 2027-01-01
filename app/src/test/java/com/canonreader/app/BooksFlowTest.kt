@@ -120,9 +120,20 @@ class BooksFlowTest {
         reads.markRead(today[0].id)
         assertEquals("the rest wait, and the finished one is ticked", today.drop(1) + today[0].copy(isRead = true), frontPage.rows())
         today.drop(1).forEach { reads.markRead(it.id) }
+        val finished = frontPage.rows()
+        assertEquals(today.map { it.id }, finished.take(4).map { it.id })
+        assertTrue(finished.take(4).all { it.isRead && it.section == "4 of 4 completed" })
+        assertEquals("Read another four", finished.last().title)
+        assertTrue(finished.last().continuation)
+        assertEquals(finished, frontPage.rows())
+        ActivityScenario.launch<MainActivity>(intent()).use {
+            waitFor { shows("4 of 4 completed") && shows("Read another four") }
+            compose.onNodeWithText("Read another four").performClick()
+            waitFor { !shows("4 of 4 completed") }
+        }
         val more = frontPage.rows()
         assertEquals(4, more.size)
-        assertTrue("four more at once", more.none { it.isRead || it.id in today.map { old -> old.id } })
+        assertTrue("four new passages", more.none { it.isRead || it.id in today.map { old -> old.id } })
 
         ActivityScenario.launch<MainActivity>(intent()).use {
             waitFor { shows(more[0].source) }
@@ -130,6 +141,19 @@ class BooksFlowTest {
             waitFor { !shows(more[0].source) }
         }
         assertTrue("shuffled", frontPage.rows().none { it.source in more.map { old -> old.source } })
+    }
+
+    @Test
+    fun launcherCanContinueOnlyTheCompletedSet(): Unit = runBlocking {
+        val first = frontPage.rows()
+        first.forEach { reads.markRead(it.id) }
+        val action = frontPage.rows().single { it.continuation }
+        ActivityScenario.launch<MainActivity>(intent().putExtra(MainActivity.EXTRA_NEXT_SET, action.id)).use {
+            waitFor { shows("Today") && !shows("completed") }
+            val second = frontPage.rows()
+            assertEquals(4, second.size)
+            assertTrue(second.none { it.isRead || it.continuation })
+        }
     }
 
     @Test
@@ -192,7 +216,16 @@ class BooksFlowTest {
         val four = mix.pool().map { it.workId }.toSet()
         assertEquals(four, mix.out().map { it.book.book.workId }.toSet())
         mix.out().forEach { reads.markRead(it.book.part.id) }
+        val completed = mix.today()
+        assertTrue(completed.complete)
+        val token = requireNotNull(completed.nextToken)
+        mix.advance(token)
         assertTrue("each moves on a part", mix.out().filter { it.book.parts > 1 }.count { it.book.part.workSeq == 1 } >= 3)
+        mix.out().forEach { reads.markRead(it.book.part.id) }
+        val next = mix.today()
+        assertEquals("4 of 4 completed · 8 passages read today", next.heading)
+        mix.advance(token)
+        assertEquals(next, mix.today())
     }
 
     @Test

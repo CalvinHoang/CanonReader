@@ -17,6 +17,8 @@ data class FrontRow(
     /** File name under assets/picks, or blank. */
     val image: String,
     val isRead: Boolean = false,
+    val continuation: Boolean = false,
+    val inSet: Boolean = false,
 )
 
 /** The books on the go in turn order, then a set of books at random. */
@@ -32,8 +34,14 @@ class FrontPage @Inject constructor(
         val bookRows = open.mapIndexed { index, book ->
             row(book, if (open.size == 1) "Your book" else "Your books", if (index == 0) cover(book.part).orEmpty() else "")
         }
-        val mixRows = mix.out().map { row(it.book, "Today", cover(it.book.part).orEmpty(), it.isRead) }
-        return bookRows + mixRows
+        val today = mix.today()
+        val mixRows = today.rows.map {
+            row(it.book, today.heading, if (today.complete) "" else cover(it.book.part).orEmpty(), it.isRead).copy(inSet = true)
+        }
+        val action = today.nextToken?.let {
+            FrontRow(it, today.nextLabel, "", "", "", 0, today.heading, "", continuation = true)
+        }
+        return bookRows + mixRows + listOfNotNull(action)
     }
 
     private fun row(book: OpenBook, section: String, image: String = "", isRead: Boolean = false) = FrontRow(

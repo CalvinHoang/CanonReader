@@ -22,6 +22,7 @@ import javax.inject.Inject
 class LaunchViewModel @Inject constructor(
     private val saved: SavedStateHandle,
     searchIndex: SearchIndex,
+    private val mix: com.canonreader.app.data.MixRepository,
 ) : ViewModel() {
 
     init {
@@ -38,6 +39,11 @@ class LaunchViewModel @Inject constructor(
     fun open(id: Long) = start(if (PicksRepository.isPick(id)) Routes.pick(id) else Routes.post(id))
 
     /** The app was opened as an app: leave a passage behind, but not the reader's own place. */
+    fun nextSet(token: Long) {
+        start(null)
+        viewModelScope.launch { mix.advance(token) }
+    }
+
     fun openFrontPage() {
         if (_launch.value.route != null) start(null)
     }

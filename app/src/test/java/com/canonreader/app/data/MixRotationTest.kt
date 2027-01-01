@@ -46,12 +46,14 @@ class MixRotationTest {
     }
 
     @Test
-    fun aFinishedSetBringsAnotherAtOnceAndSoDoesANewDay() {
+    fun aFinishedSetWaitsForAnExplicitDrawOrANewDay() {
         val first = next(emptyList(), 100)
         val ids = first.map { it.workId }.toSet()
         assertEquals(first, next(first, 100, read = ids.take(3).toSet()))
         val moved = books.map { if (it.workId in ids) it.copy(nextPart = 1, begun = true) else it }
-        for (second in listOf(next(first, 100, moved, read = ids), next(first, 101, moved, read = ids.take(2).toSet()))) {
+        assertEquals(first, next(first, 100, moved, read = ids))
+        assertEquals(first, next(first, 100, emptyList(), read = ids))
+        for (second in listOf(next(first, 100, moved, read = ids, shuffle = true), next(first, 101, moved, read = ids))) {
             assertEquals(4, second.size)
             assertTrue(second.none { it in first })
         }

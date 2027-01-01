@@ -93,6 +93,11 @@ class MainActivity : ComponentActivity() {
 
     /** Opens the passage [intent] names, if any. */
     private fun openTarget(intent: Intent?): Boolean {
+        val token = runCatching { intent?.getLongExtra(EXTRA_NEXT_SET, 0L) ?: 0L }.getOrDefault(0L)
+        if (token > 0) {
+            launchViewModel.nextSet(token)
+            return true
+        }
         val id = runCatching { intent?.getLongExtra(EXTRA_OPEN_POST_ID, -1L) ?: -1L }
             .getOrDefault(-1L)
         if (id >= 0) launchViewModel.open(id)
@@ -100,6 +105,7 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        const val EXTRA_NEXT_SET = "next_reading_set"
         const val EXTRA_OPEN_POST_ID = "open_post_id"
     }
 }

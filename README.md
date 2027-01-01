@@ -20,7 +20,7 @@ Canon is an Android app built from [Marginal Reader](https://github.com/CalvinHo
 **Today** is a set of four books drawn at random from the whole library, each by a different author, and each at the first part you haven't read: one might be fifty parts in and the next at its beginning.
 
 - The books are a lottery, and authors are drawn before works, so Nietzsche's ten books come up no more often than Montaigne's one.
-- Finish the set and another four come at once, as often as you like. The shuffle button swaps it for another at any time, and a new day starts a new one.
+- Finished passages stay ticked. After the fourth, choose **Read another four** or leave the set complete until tomorrow. Shuffle replaces an unfinished set.
 - Settings limits the lottery to 4, 8 or 12 books, to get further into each. When one is finished another takes its place, and any can be swapped.
 - A book appears with a painting if one of the hand-picked passages comes from it.
 

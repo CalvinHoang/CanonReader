@@ -149,11 +149,11 @@ class BooksFlowTest {
         first.forEach { reads.markRead(it.id) }
         val action = frontPage.rows().single { it.continuation }
         ActivityScenario.launch<MainActivity>(intent().putExtra(MainActivity.EXTRA_NEXT_SET, action.id)).use {
-            waitFor { shows("Today") && !shows("completed") }
-            val second = frontPage.rows()
-            assertEquals(4, second.size)
-            assertTrue(second.none { it.isRead || it.continuation })
+            waitFor { compose.onAllNodesWithContentDescription("Shuffle").fetchSemanticsNodes().isNotEmpty() }
         }
+        val second = frontPage.rows()
+        assertEquals(4, second.size)
+        assertTrue(second.none { it.isRead || it.continuation })
     }
 
     @Test

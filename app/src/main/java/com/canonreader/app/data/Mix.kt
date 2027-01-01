@@ -134,8 +134,10 @@ class MixRepository @Inject constructor(
     suspend fun out(): List<Out> = today().rows
 
     /** Keep the rows, heading and continuation action on the same draw. */
-    suspend fun today(): Today = mutex.withLock {
-        val slots = draw(shuffle = false)
+    suspend fun today(): Today {
+        val (slots, token) = mutex.withLock {
+            draw(shuffle = false) to prefs.getLong(KEY_TOKEN, 0L)
+        }
         val parts = canon.partIds()
         val rows = slots.mapNotNull { slot ->
             val post = canon.postInWork(slot.workId, slot.part) ?: return@mapNotNull null
@@ -151,7 +153,7 @@ class MixRepository @Inject constructor(
             else -> "Today"
         } + if (count > MixRotation.SLOTS) " · $count passages read today" else ""
         val available = if (finished) candidates().size else 0
-        Today(rows, heading, if (available > 0) prefs.getLong(KEY_TOKEN, 0L) else null,
+        return Today(rows, heading, if (available > 0) token else null,
             if (available >= MixRotation.SLOTS) "Read another four" else "Keep reading")
     }
 

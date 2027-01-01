@@ -11,6 +11,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmarks
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
@@ -39,6 +40,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.canonreader.app.ui.about.AboutScreen
 import com.canonreader.app.ui.author.AuthorScreen
+import com.canonreader.app.ui.calendar.CalendarScreen
 import com.canonreader.app.ui.explore.ExploreScreen
 import com.canonreader.app.ui.feed.FeedScreen
 import com.canonreader.app.ui.picks.PickScreen
@@ -54,6 +56,7 @@ object Routes {
     const val FEED = "feed"
     const val EXPLORE = "explore"
     const val SAVED = "saved"
+    const val CALENDAR = "calendar"
     const val POST = "post/{id}"
     const val PICK = "pick/{id}"
     const val AUTHOR = "author/{authorId}"
@@ -73,6 +76,7 @@ private val bottomTabs = listOf(
     BottomTab(Routes.FEED, "Feed", Icons.Filled.Home),
     BottomTab(Routes.EXPLORE, "Explore", Icons.Filled.Search),
     BottomTab(Routes.SAVED, "Saved", Icons.Filled.Bookmarks),
+    BottomTab(Routes.CALENDAR, "Calendar", Icons.Filled.CalendarMonth),
 )
 
 /**
@@ -219,7 +223,8 @@ private fun HomeTabs(
         }
     }
 
-    val showSavedTab: () -> Unit = { scope.launch { pagerState.animateScrollToPage(bottomTabs.size - 1) } }
+    val savedTabIndex = remember { bottomTabs.indexOfFirst { it.route == Routes.SAVED } }
+    val showSavedTab: () -> Unit = { scope.launch { pagerState.animateScrollToPage(savedTabIndex) } }
 
     Scaffold(
         contentWindowInsets = WindowInsets(0.dp),
@@ -272,6 +277,12 @@ private fun HomeTabs(
                     onOpenSettings = onOpenSettings,
                     onOpenAbout = onOpenAbout,
                     showBack = false,
+                )
+                Routes.CALENDAR -> CalendarScreen(
+                    onOpenPost = onOpenPost,
+                    onOpenSaved = showSavedTab,
+                    onOpenSettings = onOpenSettings,
+                    onOpenAbout = onOpenAbout,
                 )
             }
         }
